@@ -28,6 +28,15 @@
   (interactive)
   (lsp-execute-code-action-by-kind "source.fixAll.eslint"))
 
+(defun my/consult-ripgrep-dwim ()
+  "Run `consult-ripgrep' using the active region or the symbol at point."
+  (interactive)
+  (let ((initial-input
+         (if (use-region-p)
+             (buffer-substring-no-properties (region-beginning) (region-end))
+           (thing-at-point 'symbol t))))
+    (consult-ripgrep default-directory initial-input)))
+
 
 (defun my/treemacs-toggle-focus ()
   "Toggle cursor focus between Treemacs and last used window."
@@ -39,7 +48,8 @@
 (defun my/projectile-switch-project-and-treemacs ()
   (interactive)
   (projectile-switch-project)
-  (when (treemacs-current-visibility)
+  (when (and (featurep 'treemacs)
+             (eq (treemacs-current-visibility) 'visible))
     (treemacs-display-current-project-exclusively)))
 
 

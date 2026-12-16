@@ -121,6 +121,10 @@
 (elpaca elpaca-use-package
   (elpaca-use-package-mode))
 
+;; Later configuration files contain use-package declarations, so its Elpaca
+;; integration must be active before those declarations are evaluated.
+(elpaca-wait)
+
 
 (setq use-package-always-ensure t)
 

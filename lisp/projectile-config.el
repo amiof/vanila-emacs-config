@@ -45,6 +45,9 @@
 
   :custom
   (projectile-completion-system 'default)
+  ;; Listing known projects must not synchronously scan all of ~/.config.
+  ;; Projects are still remembered when visited and can be discovered on demand.
+  (projectile-auto-discover-projects nil)
   ;; (projectile-enable-caching t)
   (projectile-indexing-method 'alien)
   (projectile-sort-order 'recently-active)
@@ -55,7 +58,7 @@
 
   :config
   (setq projectile-switch-project-action
-        #'project-find-file))
+        #'projectile-find-file))
 
 
 (use-package consult-projectile

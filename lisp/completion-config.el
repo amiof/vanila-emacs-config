@@ -56,10 +56,12 @@
   :init
   (global-corfu-mode)
   :bind
-  ;; Bind C-SPC (and C-@ as a fallback) to manually force the completion popup
-  (("C-SPC" . completion-at-point)
-   ("C-@"   . completion-at-point)
+  ;; C-SPC is the global leader; C-c TAB belongs to HTML's SGML mode.
+  (("C-c C-/" . completion-at-point)
    (:map corfu-map
+         ;; GUI Return is a distinct event from terminal RET.  Evil binds
+         ;; it to exit-minibuffer, so accept the candidate first instead.
+         ("<return>" . corfu-insert)
          ("TAB" . corfu-next)
          ("<tab>" . corfu-next)
          ("S-TAB" . corfu-previous)
@@ -87,10 +89,10 @@
   :init
 
   ;; complete from file
-  (add-to-list 'completion-at-point-functions #'cape-file)
+  (add-hook 'completion-at-point-functions #'cape-file t)
 
   ;; complete from dabbrev
-  (add-to-list 'completion-at-point-functions #'cape-dabbrev))
+  (add-hook 'completion-at-point-functions #'cape-dabbrev t))
 
 
 (provide 'completion-config)
