@@ -118,6 +118,7 @@
     "SPC g" "git"
     "SPC m" "bookmarks"
     "SPC c" "code"
+    "SPC d" "debug"
     "SPC p" "popper/project"
     "SPC o" "open"
     "SPC r" "refactor"
@@ -141,7 +142,7 @@
   (my-leader-def
     "f f" 'find-file
     "f n"  'project-find-file
-    "f g " 'consult-ripgrep
+    "f g" #'my/consult-ripgrep-dwim
     "f r" 'consult-recent-file
     "f s" 'save-buffer)
 
@@ -200,6 +201,25 @@
     )
 
   ;; LSP / Code
+  (my-leader-def
+    "d r" #'my-rust-debug
+    "d g" #'my-go-debug
+    "d d" #'dap-debug
+    "d b" #'dap-breakpoint-toggle
+    "d c" #'dap-continue
+    "d n" #'dap-next
+    "d i" #'dap-step-in
+    "d o" #'dap-step-out
+    "d q" #'dap-disconnect
+    "d R" #'dap-debug-restart
+    "d l" #'dap-ui-locals
+    "d v" #'dap-eval-thing-at-point
+    "d e" #'dap-eval
+    "d w" #'dap-ui-expressions
+    "d a" #'dap-ui-expressions-add-prompt
+    "d s" #'dap-ui-sessions
+    "d t" #'dap-ui-repl)
+
   (my-leader-def
     "c a" 'lsp-execute-code-action
     "c d" 'lsp-describe-thing-at-point

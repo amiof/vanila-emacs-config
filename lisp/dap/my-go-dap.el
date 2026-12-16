@@ -1,41 +1,21 @@
 ;;; my-go-dap.el --- Go DAP configuration -*- lexical-binding: t; -*-
 
-(with-eval-after-load 'dap-mode
-  (require 'dap-go)
-
-  (unless (executable-find "dlv")
-    (warn "Go debugger 'dlv' not found in PATH. Install delve."))
-
-  (dap-register-debug-template
-   "Go :: Debug (auto)"
-   (list :type "go"
-         :request "launch"
-         :name "Go Debug"
-         :mode "auto"
-         :program "${workspaceFolder}"
-         :cwd "${workspaceFolder}")))
-
 (defun my-go-debug ()
-  "Debug current Go project using dap-go."
+  "Debug the Go package in the current buffer, or its tests in a test file."
   (interactive)
-  (require 'dap-go)
-
-  (let* ((root
-          (or (and (fboundp 'lsp-workspace-root)
-                   (lsp-workspace-root default-directory))
-              (locate-dominating-file default-directory "go.mod")
-              default-directory)))
-
-    (unless (executable-find "dlv")
-      (user-error "Go debugger 'dlv' not found. Install: go install github.com/go-delve/delve/cmd/dlv@latest"))
-
-    (dap-debug
-     (list :type "go"
-           :request "launch"
-           :name "Go Debug"
-           :mode "auto"
-           :program root
-           :cwd root))))
+  (unless (and buffer-file-name (string-suffix-p ".go" buffer-file-name))
+    (user-error "Visit a Go source file first"))
+  (require 'dap-mode)
+  (require 'dap-dlv-go)
+  (unless (and (stringp dap-dlv-go-delve-path)
+               (file-executable-p dap-dlv-go-delve-path))
+    (user-error "Delve not found; install dlv and add it to PATH"))
+  ;; Delve receives paths directly and does not expand `~' itself.
+  (let ((directory (file-name-directory (expand-file-name buffer-file-name))))
+    (dap-debug (list :type "go" :request "launch" :name "Go Debug"
+                     :mode (if (string-suffix-p "_test.go" buffer-file-name)
+                               "test" "debug")
+                     :program directory :cwd directory))))
 
 (provide 'my-go-dap)
 ;;; my-go-dap.el ends here

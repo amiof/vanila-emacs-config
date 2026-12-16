@@ -33,7 +33,7 @@
 (require 'neoscroll)
 (require 'header)
 (require 'compiles)
-;; (require 'dap-config)
+(require 'dap-config)
 ;; (require 'compile-config)
 
 

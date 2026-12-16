@@ -1,65 +1,34 @@
 ;;; my-rust-dap.el --- Rust DAP configuration -*- lexical-binding: t; -*-
 
-(with-eval-after-load 'dap-lldb
-  (let ((debugger
-         (or (executable-find "codelldb")
-             (executable-find "lldb-vscode")
-             (executable-find "lldb-dap"))))
-    (if debugger
-        (setq dap-lldb-debug-program (list debugger))
-      (warn "No Rust/lldb debugger found. Install codelldb or lldb-vscode.")))
+(defcustom my-rust-codelldb-path nil
+  "Path to CodeLLDB, or nil to find it in PATH or Mason."
+  :type '(choice (const nil) file))
 
-  ;; این template برای زمانی است که می‌خواهی از منوی dap-debug انتخاب کنی
-  ;; و قبل از اجرا برنامه را دستی ویرایش کنی.
-  (dap-register-debug-template
-   "Rust :: Edit Then Run"
-   (list :type "lldb"
-         :request "launch"
-         :name "Rust Run"
-         :cwd "${workspaceFolder}"
-         :program "${workspaceFolder}/target/debug/CHANGE_ME")))
-
-(defun my-rust-debug ()
-  "Debug a Rust binary from target/debug with prompt."
-  (interactive)
-  (require 'dap-lldb)
-
-  (let* ((root
-          (or (and (fboundp 'lsp-workspace-root)
-                   (lsp-workspace-root default-directory))
-              (locate-dominating-file default-directory "Cargo.toml")
-              default-directory))
-
-         (default-binary
-          (file-name-nondirectory
-           (directory-file-name root)))
-
-         (binary
-          (read-string
-           (format "Rust binary inside target/debug (default %s): "
-                   default-binary)
-           nil nil default-binary))
-
-         (program
-          (expand-file-name
-           (concat "target/debug/" binary)
-           root)))
-
-    (unless (and (boundp 'dap-lldb-debug-program)
-                 (car dap-lldb-debug-program))
-      (user-error "dap-lldb-debug-program is not set. Install codelldb."))
-
-    (unless (file-exists-p program)
-      (user-error
-       "Binary not found: %s. Run `cargo build` first."
-       program))
-
-    (dap-debug
-     (list :type "lldb"
-           :request "launch"
-           :name (format "Rust Run %s" binary)
-           :cwd root
-           :program program))))
+(defun my-rust-debug (program)
+  "Debug a compiled Rust PROGRAM with CodeLLDB.
+Build the program first, for example with `cargo build'."
+  (interactive
+   (let* ((root (or (locate-dominating-file default-directory "Cargo.toml")
+                    default-directory))
+          (target (expand-file-name "target/debug/" root)))
+     (list (read-file-name "Rust executable: "
+                           (if (file-directory-p target) target root)
+                           nil t))))
+  (require 'dap-mode)
+  (require 'dap-codelldb)
+  (let ((adapter (or my-rust-codelldb-path
+                     (executable-find "codelldb")
+                     (expand-file-name "~/.local/share/nvim/mason/bin/codelldb"))))
+    (unless (file-executable-p adapter)
+      (user-error "CodeLLDB not found; set `my-rust-codelldb-path'"))
+    (unless (and (file-regular-p program) (file-executable-p program))
+      (user-error "Not an executable file: %s" program))
+    (setq dap-codelldb-debug-program adapter)
+    (dap-debug (list :type "lldb" :request "launch" :name "Rust Debug"
+                     :cwd (expand-file-name
+                           (or (locate-dominating-file default-directory "Cargo.toml")
+                               default-directory))
+                     :program (expand-file-name program) :terminal "console"))))
 
 (provide 'my-rust-dap)
 ;;; my-rust-dap.el ends here
