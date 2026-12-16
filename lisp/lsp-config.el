@@ -52,10 +52,14 @@
   :custom
   (treesit-auto-install nil)
   :config
+  ;; Emacs 31 js-ts-mode also requires the jsdoc grammar.
+  (unless (treesit-language-available-p 'jsdoc)
+    (setq treesit-auto-langs (delq 'javascript treesit-auto-langs)))
   (treesit-auto-add-to-auto-mode-alist)
   (global-treesit-auto-mode))
 
-(setq treesit-font-lock-level 4)
+(setq treesit-font-lock-level 4
+      treesit-auto-install-grammar nil)
 ;; ==========================================
 ;; 2. FLYCHECK SETUP
 ;; ==========================================
@@ -78,6 +82,12 @@
 ;; ==========================================
 ;; 3. LSP MODE & UI
 ;; ==========================================
+;; Language modules are loaded from custom.el before Elpaca processes its
+;; queue; make their LSP hooks usable immediately.
+(unless (featurep 'lsp-mode)
+  (fset 'lsp-deferred '(autoload "lsp-mode" nil t))
+  (fset 'lsp '(autoload "lsp-mode" nil t)))
+
 (use-package lsp-mode
   :ensure t
   :commands (lsp lsp-deferred)
@@ -86,8 +96,9 @@
   :config
   (setq
    lsp-auto-guess-root t
-   lsp-response-timeout 1
+   lsp-response-timeout 10
    ;; completion
+   ;; CAPF is installed by lsp-completion-mode; skip Company setup.
    lsp-completion-provider :none
    lsp-completion-enable t
    lsp-enable-snippet t
@@ -122,7 +133,7 @@
    ;; features
    lsp-enable-symbol-highlighting t
    lsp-enable-snippet t
-   lsp-enable-on-type-formatting t)
+   lsp-enable-on-type-formatting nil)
   (lsp-enable-which-key-integration))
 
 (use-package lsp-ui
@@ -155,63 +166,52 @@
     (kbd "F") #'lsp-ui-doc-focus-frame
     (kbd "q") #'lsp-ui-doc-hide))
 
+;; The global `truncate-lines' setting must not clip hover documentation.
+;; lsp-ui measures the original unwrapped text before setting the frame width,
+;; so measure a second time at the actual width to account for wrapped lines.
+(with-eval-after-load 'lsp-ui-doc
+  (defun my/lsp-ui-doc-enable-wrapping (_frame window)
+    "Wrap documentation in WINDOW without changing other buffers."
+    (with-current-buffer (window-buffer window)
+      (setq-local truncate-lines nil
+                  word-wrap t)))
+
+  (defun my/lsp-ui-doc-fit-wrapped-text (frame)
+    "Fit FRAME to its wrapped documentation, respecting the height limit."
+    (when (and (frame-live-p frame) (not lsp-ui-doc-use-webkit))
+      (let* ((window (frame-root-window frame))
+             (char-height (frame-char-height frame))
+             (char-width (frame-char-width frame))
+             (old-width (frame-text-width frame))
+             ;; Leave room for the line and wrap prefixes, so an otherwise
+             ;; short line does not unexpectedly occupy two display lines.
+             (width (min (* lsp-ui-doc-max-width char-width)
+                         (+ old-width (* 2 char-width))))
+             (max-height (- (* lsp-ui-doc-max-height char-height)
+                            (/ char-height 2))))
+        (when (> width (frame-text-width frame))
+          (set-frame-width frame width nil t))
+        (let ((height (min max-height
+                           (cdr (window-text-pixel-size
+                                 window nil nil nil max-height t))))
+              (old-height (frame-text-height frame)))
+          (when (> height old-height)
+            (set-frame-height frame height nil t))
+          (when (and (eq lsp-ui-doc-position 'at-point)
+                     (or (> width old-width) (> height old-height)))
+            (let* ((edges (window-edges nil t nil t))
+                   (pos (lsp-ui-doc--mv-at-point frame (frame-text-width frame)
+                                                 (frame-text-height frame)
+                                                 (nth 0 edges) (nth 1 edges))))
+              (set-frame-position frame (car pos) (cdr pos))))))))
+
+  (add-hook 'lsp-ui-doc-frame-hook #'my/lsp-ui-doc-enable-wrapping)
+  (advice-add 'lsp-ui-doc--move-frame :after #'my/lsp-ui-doc-fit-wrapped-text))
+
 ;; کلید K در مپ اصلی LSP
 (with-eval-after-load 'lsp-mode
   (evil-define-key 'normal lsp-mode-map
-    (kbd "K") #'lsp-ui-doc-show))
-
-;; هوک طلایی: بیدار کردن lsp-ui-doc با تعویض مود خودکار
-(add-hook 'lsp-ui-mode-hook
-          (lambda ()
-            (run-with-idle-timer 0.3 nil
-                                 (lambda ()
-                                   (when (and (bound-and-true-p evil-mode)
-                                              (eq evil-state 'normal)
-                                              (not (minibufferp)))
-                                     (evil-insert-state)
-                                     (evil-normal-state)
-                                     (redisplay t))))))
-
-
-
-(use-package lsp-biome
-  :vc (:url "https://github.com/cxa/lsp-biome" :rev :newest)
-  :after lsp-mode
-  :preface
-  (defun my/lsp-biome-active-hook ()
-    (setq-local apheleia-formatter '(biome)))
-
-  :config
-  (add-hook 'lsp-biome-active-hook #'my/lsp-biome-active-hook))
-
-
-;; ==========================================
-;; 4. LANGUAGE MODES
-;; ==========================================
-
-;; TypeScript & TSX
-;; (add-to-list 'auto-mode-alist '("\\.ts\\'" . typescript-ts-mode))
-;; (add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
-
-;; Go
-;; (use-package go-mode
-;;   :ensure t
-;;   :mode "\\.go\\'")
-
-;; Rust
-;; (use-package rust-mode
-;;   :ensure t
-;;   :mode "\\.rs\\'")
-
-
-;; ;; ==========================================
-;; ;; 5. DEBUGGER
-;; ;; ==========================================
-;; (use-package dape
-;;   :ensure t
-;;   :commands dape
-;;   :config
-;;   (setq dape-buffer-window-arrangement 'right))
+    (kbd "K") #'lsp-ui-doc-toggle))
 
 ;; for show diagnostics errors 
 (use-package consult-lsp
@@ -220,6 +220,8 @@
   :bind
   (:map lsp-mode-map
         ("C-c l d" . consult-lsp-diagnostics)))
+
+(require 'symbol-navigation)
 
 (provide 'lsp-config)
 ;;; lsp-config.el ends here

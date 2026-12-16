@@ -9,18 +9,17 @@
 
 (use-package html-ts-mode
   :ensure nil
-  :mode (("\\.html?\\'" . html-ts-mode))
   :hook (html-ts-mode . lsp-deferred))
 
 (use-package css-ts-mode
   :ensure nil
-  :mode "\\.css\\'"
   :hook (css-ts-mode . lsp-deferred))
 
-;; SCSS - scss-mode is third-party but lightweight
-(use-package scss-mode
-  :ensure t
-  :mode "\\.scss\\'"
+;; Emacs provides SCSS support in css-mode.el.  The old external scss-mode
+;; relies on obsolete Flymake variables that are absent in Emacs 31.
+(use-package css-mode
+  :ensure nil
+  :mode ("\\.scss\\'" . scss-mode)
   :hook (scss-mode . lsp-deferred))
 
 ;; web-mode for templating files (.erb, .hbs, .vue, mixed-content .html)
@@ -37,8 +36,7 @@
          ("\\.tpl\\.php\\'"  . web-mode)
          ("\\.[agj]sp\\'"    . web-mode)
          ("\\.as[cp]x\\'"    . web-mode)
-         ("\\.djhtml\\'"     . web-mode)
-         ("\\.html?\\'"      . web-mode))
+         ("\\.djhtml\\'"     . web-mode))
   :custom
   (web-mode-markup-indent-offset 2)
   (web-mode-css-indent-offset 2)
@@ -52,6 +50,18 @@
   :ensure t
   :hook
   ((html-ts-mode css-ts-mode scss-mode web-mode) . emmet-mode))
+
+(add-hook 'html-mode-hook #'lsp-deferred)
+(add-hook 'css-mode-hook #'lsp-deferred)
+(require 'treesit nil t)
+(defun my/html-mode ()
+  (funcall (if (and (fboundp 'treesit-ready-p) (treesit-ready-p 'html t))
+               #'html-ts-mode #'html-mode)))
+(defun my/css-mode ()
+  (funcall (if (and (fboundp 'treesit-ready-p) (treesit-ready-p 'css t))
+               #'css-ts-mode #'css-mode)))
+(add-to-list 'auto-mode-alist '("\\.html?\\'" . my/html-mode))
+(add-to-list 'auto-mode-alist '("\\.css\\'" . my/css-mode))
 
 (provide 'web-lang)
 ;;; web-lang.el ends here

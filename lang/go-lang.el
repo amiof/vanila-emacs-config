@@ -1,30 +1,19 @@
 ;;; go-lang.el --- Go support -*- lexical-binding: t; -*-
-;;
-;; LSP binary: gopls
-;;   go install golang.org/x/tools/gopls@latest
-;;
-;; Tree-sitter: go + gomod grammars via treesit-auto.
 
-; (setq treesit-language-source-alist
-;       '((go "https://github.com/tree-sitter/tree-sitter-go")
-;         (gomod "https://github.com/camdencheek/tree-sitter-go-mod")))
-;
-;; این تابع به صورت خودکار در صورت نبودن گرامر، آن را نصب می‌کند
-; (dolist (lang '(go gomod))
-;   (unless (treesit-language-available-p lang)
-;     (treesit-install-language-grammar lang)))
+;; Install gopls for LSP support.
+(use-package go-mode
+  :ensure t
+  :mode "\\.go\\'"
+  :hook ((go-mode . lsp-deferred)
+         (go-mode . subword-mode)))
 
-
-
-(use-package go-ts-mode
-  :ensure nil
-  :mode (("\\.go\\'"     . go-ts-mode)
-         ("go\\.mod\\'"  . go-mod-ts-mode))
-  :hook
-  (go-ts-mode . lsp-deferred) 
-  (go-ts-mode . subword-mode)
-  :custom
-  (go-ts-mode-indent-offset 4))
+(add-hook 'go-ts-mode-hook #'lsp-deferred)
+(add-hook 'go-ts-mode-hook #'subword-mode)
+(require 'treesit nil t)
+(defun my/go-mode ()
+  (funcall (if (and (fboundp 'treesit-ready-p) (treesit-ready-p 'go t))
+               #'go-ts-mode #'go-mode)))
+(add-to-list 'auto-mode-alist '("\\.go\\'" . my/go-mode))
 
 (provide 'go-lang)
 ;;; go-lang.el ends here

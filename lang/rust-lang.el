@@ -1,32 +1,19 @@
-;;; rust-lang.el
-;;;
+;;; rust-lang.el --- Rust support -*- lexical-binding: t; -*-
 
+;; Install rust-analyzer and rustfmt through the Rust toolchain.
 (use-package rust-mode
   :ensure t
-  :defer t
+  :mode "\\.rs\\'"
+  :hook (rust-mode . lsp-deferred)
   :init
-  (setq rust-mode-treesitter-derive t))
-
-(use-package rustic
-  :ensure t
-  :after rust-mode
-  :mode ("\\.rs\\'" . rustic-mode)
-  :custom
-  (rustic-cargo-use-last-stored-arguments t)
-  :config
-  ;; Disable rustic's default save formatting if you prefer LSP/apheleia to do it
-  (setq rustic-format-on-save nil)
-  
-  ;; Tell rustic to use lsp-mode instead of eglot
-  (setq rustic-lsp-client 'lsp-mode)
-
-  ;; Ensure Flycheck is used instead of Flymake (since you use Flycheck globally)
-  (add-hook 'rustic-mode-hook
-            (lambda ()
-              (flymake-mode -1)
-              (flycheck-mode 1))))
+  (setq rust-format-on-save nil))
 
 (add-hook 'rust-ts-mode-hook #'lsp-deferred)
+(require 'treesit nil t)
+(defun my/rust-mode ()
+  (funcall (if (and (fboundp 'treesit-ready-p) (treesit-ready-p 'rust t))
+               #'rust-ts-mode #'rust-mode)))
+(add-to-list 'auto-mode-alist '("\\.rs\\'" . my/rust-mode))
 
 (provide 'rust-lang)
 ;;; rust-lang.el ends here
