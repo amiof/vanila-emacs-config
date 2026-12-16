@@ -163,6 +163,66 @@ press `SPC` and wait. Highlights:
 
 ---
 
+## Shortcut guide
+
+Press the keys in each `SPC` shortcut in sequence in Evil Normal state. For example, `SPC d b` means Space, then `d`, then `b`. For `C-c j`, hold Control while pressing `c`, then press `j`.
+
+### Debugging
+
+| Evil shortcut | Alternative | Action |
+|---|---|---|
+| `SPC d r` | `C-c j r` | Start debugging Rust |
+| `SPC d g` | `C-c j g` | Start debugging Go |
+| `SPC d d` | `C-c j d` | Select a debug template |
+| `SPC d b` | `C-c j b` | Toggle a breakpoint on the current line |
+| `SPC d c` | `C-c j c` | Continue execution |
+| `SPC d n` | `C-c j n` | Step over |
+| `SPC d i` | `C-c j i` | Step into |
+| `SPC d o` | `C-c j o` | Step out |
+| `SPC d q` | `C-c j q` | Disconnect the debugger |
+| `SPC d R` | — | Restart the debug session |
+| `SPC d l` | — | Open local variables |
+| `SPC d v` | — | Evaluate the symbol at point |
+| `SPC d e` | — | Enter and evaluate an expression |
+| `SPC d w` | — | Open watched expressions |
+| `SPC d a` | — | Add a watched expression |
+| `SPC d s` | — | Open debug sessions |
+| `SPC d t` | — | Open the debug console |
+
+To inspect a variable, set a breakpoint on a line the program will execute with `SPC d b`. Once execution stops, press `SPC d l` or place the cursor on the variable and press `SPC d v`. The variable must be initialized and available in the selected stack frame.
+
+### Rust
+
+Run `cargo build` in the project directory containing `Cargo.toml`. In a Rust source buffer, press `SPC d r` and select the executable in `target/debug/`. If the project has multiple executables, choose the one you want to debug. CodeLLDB must be available in PATH or at the configured Mason path.
+
+### Go
+
+Open a Go file and press `SPC d g`. Files ending in `_test.go` start the debugger in test mode. Delve (`dlv`) must be available in PATH.
+
+### Code information and references
+
+| Key | Action |
+|---|---|
+| `K` | Toggle LSP documentation for the symbol at point |
+| `F` | Focus the documentation window for scrolling when `lsp-ui-mode` is active |
+| `] r` | Go to the next highlighted occurrence |
+| `[ r` | Go to the previous highlighted occurrence |
+| `*` / `#` | Search forward / backward for the word at point |
+
+Navigation with `] r` and `[ r` requires an active language server with document highlight support. It moves through occurrences in the current file and wraps around. The LSP documentation window is limited to 150 columns and 40 lines.
+
+### Completion and projects
+
+In a code buffer, `C-c C-/` starts completion manually. In the Corfu menu, use `Tab` and `Shift+Tab` to navigate and `Enter` to insert the selected candidate.
+
+In the Evil command line opened with `:`, select a candidate with `Tab`, then press `Enter` to insert it and `Enter` again to execute the command. In the `M-x` command list, use `Tab` and `Shift+Tab` to navigate and `Enter` to execute the selected command.
+
+`SPC f g` starts a ripgrep search in the current directory using the active region or the symbol at point as the initial input.
+
+`SPC p p` lists known projects and prompts for a file after a project is selected. Run `M-x projectile-discover-projects-in-search-path` to discover projects manually.
+
+---
+
 ## 🧠 Performance notes
 
 - `early-init.el` disables package.el, cranks GC off during startup, and strips the old UI
