@@ -131,8 +131,12 @@
   (general-create-definer my-leader-def
     :states '(normal visual motion)
     :keymaps 'override
-    :prefix "SPC"
-    :global-prefix "C-SPC")
+    :prefix "SPC")
+
+  (general-define-key
+   :states '(normal insert visual motion)
+   :keymaps 'override
+   "C-SPC" #'completion-at-point)
 
   (my-leader-def
     "SPC" 'consult-buffer

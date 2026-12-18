@@ -101,6 +101,8 @@
    ;; CAPF is installed by lsp-completion-mode; skip Company setup.
    lsp-completion-provider :none
    lsp-completion-enable t
+   ;; Do not display candidates from an interrupted, older completion request.
+   lsp-completion-use-last-result nil
    lsp-enable-snippet t
    ;; hints
    lsp-inlay-hint-enable t

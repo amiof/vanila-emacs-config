@@ -29,13 +29,20 @@
   (lsp-execute-code-action-by-kind "source.fixAll.eslint"))
 
 (defun my/consult-ripgrep-dwim ()
-  "Run `consult-ripgrep' using the active region or the symbol at point."
+  "Search the current project with ripgrep using region or symbol at point."
   (interactive)
-  (let ((initial-input
-         (if (use-region-p)
-             (buffer-substring-no-properties (region-beginning) (region-end))
-           (thing-at-point 'symbol t))))
-    (consult-ripgrep default-directory initial-input)))
+  (let* ((project-root
+          (or (and (fboundp 'projectile-project-root)
+                   (ignore-errors (projectile-project-root)))
+              (when-let* ((project (project-current nil)))
+                (project-root project))))
+         (search-directory (or project-root default-directory))
+         (initial-input
+          (if (use-region-p)
+              (buffer-substring-no-properties
+               (region-beginning) (region-end))
+            (thing-at-point 'symbol t))))
+    (consult-ripgrep search-directory initial-input)))
 
 
 (defun my/treemacs-toggle-focus ()

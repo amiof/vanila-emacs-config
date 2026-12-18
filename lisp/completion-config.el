@@ -54,10 +54,13 @@
 (use-package corfu
   :ensure t
   :init
+  ;; Set this before enabling Corfu so already-open buffers get auto completion.
+  (setq corfu-auto t)
   (global-corfu-mode)
   :bind
-  ;; C-SPC is the global leader; C-c TAB belongs to HTML's SGML mode.
-  (("C-c C-/" . completion-at-point)
+  ;; C-c TAB belongs to HTML's SGML mode.
+  (("C-SPC" . completion-at-point)
+   ("C-c C-/" . completion-at-point)
    (:map corfu-map
          ;; GUI Return is a distinct event from terminal RET.  Evil binds
          ;; it to exit-minibuffer, so accept the candidate first instead.
@@ -67,14 +70,13 @@
          ("S-TAB" . corfu-previous)
          ("<backtab>" . corfu-previous)))
   :custom
-  (corfu-auto t)
   (corfu-cycle t)
   (corfu-auto-delay 0.2)
   (corfu-min-width 30)
   (corfu-popupinfo-delay '(0.3 . 0.2))
   ;; Start auto-suggesting after typing just 1 character instead of the default 3
-  (corfu-quit-at-boundary t)
-  (corfu-quit-no-match t)
+  (corfu-quit-at-boundary nil)
+  (corfu-quit-no-match nil)
   (corfu-preview-current nil)
   (corfu-preselect 'prompt)
   (corfu-on-exact-match nil)

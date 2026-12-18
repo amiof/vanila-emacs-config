@@ -235,14 +235,25 @@
 
 
 
-;; lsp-tailwindcss that is in local lsp-mode
+;; Newer Tailwind servers register completion after initialization.
+(defun my/tailwindcss--safe-company-dash-hack (original workspace)
+  "Run ORIGINAL for WORKSPACE when completion options are available."
+  (when (lsp:server-capabilities-completion-provider?
+         (lsp--workspace-server-capabilities workspace))
+    (funcall original workspace)))
 
+;; Tailwind runs alongside the language server for the current file.
 (with-eval-after-load 'lsp-mode
-  (require 'lsp-tailwindcss nil t)
-
-  ;; اگر تابع setup یا enable خاصی داشت
-  (when (fboundp #'lsp-tailwindcss-setup)
-    (lsp-tailwindcss-setup)))
+  (when (require 'lsp-tailwindcss nil t)
+    (advice-add 'lsp-tailwindcss--company-dash-hack :around
+                #'my/tailwindcss--safe-company-dash-hack)
+    (when (and (string-empty-p lsp-tailwindcss-server-path)
+               (executable-find "tailwindcss-language-server"))
+      (setq lsp-tailwindcss-server-path
+            (executable-find "tailwindcss-language-server")))
+    (dolist (mode '(html-ts-mode css-ts-mode js-mode js-ts-mode
+                    typescript-ts-mode))
+      (add-to-list 'lsp-tailwindcss-major-modes mode))))
 
 
 ;; for use consult for gD in go to refreance
