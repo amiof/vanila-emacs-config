@@ -169,6 +169,9 @@
     "g e" 'my/ediff-with-git-rev
     "g h" 'magit-log-buffer-file 
     )
+
+  (my-leader-def
+    "q d" #'ediff-quit)
   ;;popper
 
   (my-leader-def

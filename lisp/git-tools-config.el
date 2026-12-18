@@ -2,16 +2,24 @@
 (defvar my-ediff-head-temp-buffer nil
   "Temporary buffer used by `my/ediff-with-git-rev'.")
 
+(defvar my-ediff-head-file-buffer nil
+  "File buffer opened specifically for the current Ediff session.")
+
 (defun my-ediff-head--cleanup ()
-  "Kill temporary revision buffer after Ediff quits."
+  "Kill comparison buffers created for this Ediff session."
   (when (and (bound-and-true-p my-ediff-head-temp-buffer)
              (buffer-live-p my-ediff-head-temp-buffer))
-    (kill-buffer my-ediff-head-temp-buffer)))
+    (kill-buffer my-ediff-head-temp-buffer))
+  (when (and (buffer-live-p my-ediff-head-file-buffer)
+             (not (buffer-modified-p my-ediff-head-file-buffer)))
+    (kill-buffer my-ediff-head-file-buffer)))
 
-(defun my/ediff-with-git-rev (&optional rev)
+(defun my/ediff-with-git-rev (&optional rev cleanup-file-buffer)
   "Compare current buffer with a Git revision using Ediff.
 Default revision is HEAD.
-With prefix argument, ask for revision."
+With prefix argument, ask for revision.
+When CLEANUP-FILE-BUFFER is non-nil, close the file buffer on exit
+if it has not been modified."
   (interactive
    (list
     (if current-prefix-arg
@@ -48,15 +56,19 @@ With prefix argument, ask for revision."
       (let ((buffer-file-name file))
         (ignore-errors (set-auto-mode))))
 
-    ;; Left: old version / HEAD
-    ;; Right: current buffer
-    (ediff-buffers rev-buf (current-buffer))
-
-    ;; Cleanup temp buffer when Ediff quits.
-    (when (bound-and-true-p ediff-control-buffer)
-      (with-current-buffer ediff-control-buffer
-        (setq-local my-ediff-head-temp-buffer rev-buf)
-        (add-hook 'ediff-quit-hook #'my-ediff-head--cleanup nil t)))))
+    ;; Startup hooks run in the control buffer, before Ediff takes focus.
+    (let ((file-buf (and cleanup-file-buffer (current-buffer)))
+          (window-config (current-window-configuration)))
+      (ediff-buffers
+       rev-buf (current-buffer)
+       (list (lambda ()
+               (setq-local my-ediff-head-temp-buffer rev-buf)
+               (setq-local my-ediff-head-file-buffer file-buf)
+               (add-hook 'ediff-quit-hook #'my-ediff-head--cleanup nil t)
+               (add-hook 'ediff-after-quit-hook-internal
+                         (apply-partially #'set-window-configuration
+                                          window-config)
+                         nil t)))))))
 
 
 (defvar my-ediff-changed-files-history nil
@@ -129,10 +141,11 @@ With prefix argument, ask for REV."
                                  files
                                  nil t nil
                                  'my-ediff-changed-files-history)))
-             (file (expand-file-name choice root)))
+             (file (expand-file-name choice root))
+             (already-open (get-file-buffer file)))
 
         (with-current-buffer (find-file-noselect file)
-          (my/ediff-with-git-rev rev))))))
+          (my/ediff-with-git-rev rev (not already-open)))))))
 
 (setq ediff-window-setup-function #'ediff-setup-windows-plain)
 (setq ediff-split-window-function #'split-window-horizontally)
