@@ -17,6 +17,51 @@
   (add-hook hook #'lsp-deferred)
   (add-hook hook #'subword-mode))
 
+(defun my/tsx-pause-hover-while-typing ()
+  ;; Mouse movement cancels Corfu's pending completion before it can run.
+  (when (and (bound-and-true-p lsp-ui-doc--mouse-tracked-by-us)
+             (bound-and-true-p corfu-mode)
+             (eq (bound-and-true-p evil-state) 'insert))
+    (setq-local track-mouse nil)))
+
+(defvar lsp--buffer-workspaces)
+(defvar lsp-response-timeout)
+
+(defun my/tsx-tailwind-capf ()
+  "Complete plain class names directly from Tailwind, including inside clsx."
+  (when-let* ((start (save-excursion (skip-chars-backward "a-zA-Z0-9_/-") (point)))
+              ((and (< start (point)) (not (looking-at-p "[a-zA-Z0-9_/-]"))))
+              ((nth 3 (syntax-ppss)))
+              (attr (treesit-parent-until (treesit-node-at start) "^jsx_attribute$"))
+              ((equal (treesit-node-text (treesit-node-child attr 0 t) t) "className"))
+              (workspace (seq-find (lambda (w)
+                                     (eq (lsp--client-server-id (lsp--workspace-client w))
+                                         'tailwindcss))
+                                   (lsp-workspaces))))
+    ;; Avoid processing thousands of unrelated text edits for each keystroke.
+    (let* ((lsp--buffer-workspaces (list workspace))
+           (lsp-response-timeout 1)
+           (response (ignore-errors
+                       (lsp-request "textDocument/completion"
+                                    (lsp--text-document-position-params))))
+           (prefix (buffer-substring-no-properties start (point)))
+           (matches (and response
+                         (all-completions prefix
+                                          (mapcar #'lsp:completion-item-label
+                                                  (lsp-get response :items))))))
+      (when matches (list start (point) matches)))))
+
+(defun my/tsx-setup-completion ()
+  (if lsp-completion-mode
+      (add-hook 'completion-at-point-functions #'my/tsx-tailwind-capf -10 t)
+    (remove-hook 'completion-at-point-functions #'my/tsx-tailwind-capf t)))
+
+(add-hook 'tsx-ts-mode-hook
+          (lambda ()
+            (setq-local lsp-completion-no-cache t)
+            (add-hook 'lsp-completion-mode-hook #'my/tsx-setup-completion nil t)
+            (add-hook 'post-command-hook #'my/tsx-pause-hover-while-typing 5 t)))
+
 ;; Resolve grammars at file-open time, after the LSP setup has configured
 ;; `treesit-extra-load-path'.
 (require 'treesit nil t)

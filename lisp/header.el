@@ -106,6 +106,14 @@
       (and (bound-and-true-p nano-header-excluded-modes)
            (apply #'derived-mode-p nano-header-excluded-modes))))
 
+(defvar-local nano-header--breadcrumb nil)
+
+(defun nano-header--update-breadcrumb ()
+  ;; Request symbols on idle, never during redisplay.
+  (when (and lsp-mode (fboundp 'lsp-headerline--build-string))
+    (setq nano-header--breadcrumb (lsp-headerline--build-string))
+    (force-mode-line-update)))
+
 (defun nano-header--content ()
   "Return the header-line content for the current buffer."
   (let* ((prefix
@@ -125,9 +133,7 @@
           (format-mode-line "%c:%l "))
 
          (breadcrumb
-          (when (and (bound-and-true-p lsp-mode)
-                     (fboundp 'lsp-headerline--build-string))
-            (lsp-headerline--build-string))))
+          (and (bound-and-true-p lsp-mode) nano-header--breadcrumb)))
 
     (append
      (list
@@ -175,6 +181,7 @@
   (nano-header--apply))
 
 (with-eval-after-load 'lsp-mode
+  (add-hook 'lsp-on-idle-hook #'nano-header--update-breadcrumb)
   (add-hook 'lsp-configure-hook #'my/restore-my-header-line t))
 
 ;; --- Apply automatically -----------------------------------------------------
