@@ -25,11 +25,10 @@
         (concat indicator " "))))
 
   (defun my/moody-project-name ()
-    "Display project name in a ribbon."
-    (when-let ((project (project-current)))
-      (let ((name (file-name-nondirectory
-                   (directory-file-name (project-root project)))))
-        (format " %s " name))))
+    "Display project name in a ribbon without forcing a mode-line redisplay loop."
+    (when-let ((root (and (fboundp 'projectile-project-root)
+                          (ignore-errors (projectile-project-root)))))
+      (format " %s " (file-name-nondirectory (directory-file-name root)))))
 
   (defun my/moody-buffer-icon-for-path (file-path)
     "Return custom icon for specific file paths, otherwise nil."
