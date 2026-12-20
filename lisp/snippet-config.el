@@ -1,5 +1,16 @@
+(use-package yasnippet
+  :ensure t
+  :hook (lsp-mode . yas-minor-mode))
+
+(defun my/snippy-complete-after-point ()
+  "Complete a snippet after the character under the Vim cursor."
+  (interactive)
+  (evil-append 1)
+  (call-interactively #'snippy-capf))
+
 (use-package snippy
   :ensure (snippy :host github :repo "MiniApollo/snippy")
+  :bind ("C-c C-s" . snippy-capf)
   :init
   ;; Enable globally (equivalent to your Doom global-snippy-minor-mode configuration)
   (global-snippy-minor-mode +1)

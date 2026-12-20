@@ -232,6 +232,7 @@
     "c d" 'lsp-describe-thing-at-point
     "c f" 'lsp-format-buffer
     "c r" 'lsp-find-references
+    "c s" #'my/snippy-complete-after-point
     "c y" 'flycheck-copy-errors-as-kill
     "["   'evil-jump-backward         
     "]"   'evil-jump-forward

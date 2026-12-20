@@ -103,6 +103,7 @@
    lsp-completion-enable t
    ;; Do not display candidates from an interrupted, older completion request.
    lsp-completion-use-last-result nil
+   lsp-completion-no-cache nil
    lsp-enable-snippet t
    ;; hints
    lsp-inlay-hint-enable t
@@ -137,6 +138,15 @@
    lsp-enable-snippet t
    lsp-enable-on-type-formatting nil)
   (lsp-enable-which-key-integration))
+
+(defun my/pause-hover-while-typing ()
+  "Disable lsp-ui mouse tracking while typing in insert state.
+Mouse movement cancels Corfu's pending completion before it can run."
+  (when (and (bound-and-true-p lsp-ui-doc--mouse-tracked-by-us)
+             (bound-and-true-p corfu-mode)
+             (eq (bound-and-true-p evil-state) 'insert))
+    (setq-local track-mouse nil)))
+(add-hook 'post-command-hook #'my/pause-hover-while-typing 5)
 
 (use-package lsp-ui
   :ensure t

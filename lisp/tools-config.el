@@ -242,6 +242,49 @@
          (lsp--workspace-server-capabilities workspace))
     (funcall original workspace)))
 
+(require 'treesit nil t)
+(defvar lsp--buffer-workspaces)
+(defvar lsp-response-timeout)
+
+(defun my/tailwind-capf ()
+  "Complete Tailwind class names directly, including inside JSX clsx."
+  (when-let* ((start (save-excursion (skip-chars-backward "a-zA-Z0-9_/-") (point)))
+              ((and (< start (point)) (not (looking-at-p "[a-zA-Z0-9_/-]"))))
+              ((nth 3 (syntax-ppss)))
+              ((treesit-parser-list))
+              (attr (treesit-parent-until
+                     (treesit-node-at start)
+                     "^jsx_attribute\\|^attribute$"))
+              ((member (treesit-node-text (treesit-node-child attr 0 t) t)
+                       '("className" "class")))
+              (workspace (seq-find (lambda (w)
+                                     (eq (lsp--client-server-id (lsp--workspace-client w))
+                                         'tailwindcss))
+                                   (lsp-workspaces))))
+    ;; Avoid processing thousands of unrelated text edits for each keystroke.
+    (let* ((lsp--buffer-workspaces (list workspace))
+           (lsp-response-timeout 1)
+           (response (ignore-errors
+                       (lsp-request "textDocument/completion"
+                                    (lsp--text-document-position-params))))
+           (prefix (buffer-substring-no-properties start (point)))
+           (matches (and response
+                         (all-completions prefix
+                                          (mapcar #'lsp:completion-item-label
+                                                  (lsp-get response :items))))))
+      (when matches (list start (point) matches)))))
+
+(defun my/tailwind-setup-completion ()
+  (if lsp-completion-mode
+      (add-hook 'completion-at-point-functions #'my/tailwind-capf -10 t)
+    (remove-hook 'completion-at-point-functions #'my/tailwind-capf t)))
+
+(dolist (hook '(tsx-ts-mode-hook js-ts-mode-hook html-ts-mode-hook))
+  (add-hook hook
+            (lambda ()
+              (add-hook 'lsp-completion-mode-hook
+                        #'my/tailwind-setup-completion nil t))))
+
 ;; Tailwind runs alongside the language server for the current file.
 (with-eval-after-load 'lsp-mode
   (when (require 'lsp-tailwindcss nil t)

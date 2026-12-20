@@ -148,6 +148,7 @@ press `SPC` and wait. Highlights:
 | `SPC p p` / `SPC p f` | Switch project / find file in project |
 | `SPC g g` / `SPC g s` | Magit status / show hunk |
 | `SPC c a` / `SPC c r` / `SPC c f` | Code action / references / format |
+| `SPC c s` | Complete a snippet and enter insert mode |
 | `SPC r n` / `SPC r f` | Rename symbol / format buffer |
 | `SPC o p` / `SPC o t` | Treemacs / theme picker |
 | `SPC t t` / `SPC o g` | vterm / Ghostel terminal |
