@@ -1,4 +1,4 @@
-;;; lsp-config.el
+;;; lsp-config.el --- LSP configuration -*- lexical-binding: t; -*-
 ;;;
 
 (use-package gcmh
@@ -178,52 +178,7 @@ Mouse movement cancels Corfu's pending completion before it can run."
     (kbd "F") #'lsp-ui-doc-focus-frame
     (kbd "q") #'lsp-ui-doc-hide))
 
-;; The global `truncate-lines' setting must not clip hover documentation.
-;; lsp-ui measures the original unwrapped text before setting the frame width,
-;; so measure a second time at the actual width to account for wrapped lines.
-(with-eval-after-load 'lsp-ui-doc
-  (defun my/lsp-ui-doc-enable-wrapping (_frame window)
-    "Wrap documentation in WINDOW without changing other buffers."
-    (with-current-buffer (window-buffer window)
-      (setq-local truncate-lines nil
-                  word-wrap t)))
-
-  (defun my/lsp-ui-doc-fit-wrapped-text (frame)
-    "Fit FRAME to its wrapped documentation, respecting the height limit."
-    (when (and (frame-live-p frame) (not lsp-ui-doc-use-webkit))
-      (let* ((window (frame-root-window frame))
-             (char-height (frame-char-height frame))
-             (char-width (frame-char-width frame))
-             (old-width (frame-text-width frame))
-             ;; Leave room for the line and wrap prefixes, so an otherwise
-             ;; short line does not unexpectedly occupy two display lines.
-             (width (min (* lsp-ui-doc-max-width char-width)
-                         (+ old-width (* 2 char-width))))
-             (max-height (- (* lsp-ui-doc-max-height char-height)
-                            (/ char-height 2))))
-        (when (> width (frame-text-width frame))
-          (set-frame-width frame width nil t))
-        (let ((height (min max-height
-                           (cdr (window-text-pixel-size
-                                 window nil nil nil max-height t))))
-              (old-height (frame-text-height frame)))
-          (when (> height old-height)
-            (set-frame-height frame height nil t))
-          (when (and (eq lsp-ui-doc-position 'at-point)
-                     (or (> width old-width) (> height old-height)))
-            (let* ((edges (window-edges nil t nil t))
-                   (pos (lsp-ui-doc--mv-at-point frame (frame-text-width frame)
-                                                 (frame-text-height frame)
-                                                 (nth 0 edges) (nth 1 edges))))
-              (set-frame-position frame (car pos) (cdr pos))))))))
-
-  (add-hook 'lsp-ui-doc-frame-hook #'my/lsp-ui-doc-enable-wrapping)
-  (advice-add 'lsp-ui-doc--move-frame :after #'my/lsp-ui-doc-fit-wrapped-text))
-
-;; کلید K در مپ اصلی LSP
-(with-eval-after-load 'lsp-mode
-  (evil-define-key 'normal lsp-mode-map
-    (kbd "K") #'lsp-ui-doc-toggle))
+(require 'lsp-doc-config)
 
 ;; for show diagnostics errors 
 (use-package consult-lsp
