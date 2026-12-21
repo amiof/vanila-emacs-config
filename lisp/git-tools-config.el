@@ -147,6 +147,28 @@ With prefix argument, ask for REV."
         (with-current-buffer (find-file-noselect file)
           (my/ediff-with-git-rev rev (not already-open)))))))
 
+(with-eval-after-load 'ediff
+  ;; Ediff A is the old version and B is the new version.
+  (dolist (entry '((ediff-current-diff-A . "#382827")
+                   (ediff-current-diff-B . "#293527")
+                   (ediff-current-diff-C . "#303032")
+                   (ediff-current-diff-Ancestor . "#303032")
+                   (ediff-fine-diff-A . "#48302d")
+                   (ediff-fine-diff-B . "#344530")
+                   (ediff-fine-diff-C . "#3b3b40")
+                   (ediff-fine-diff-Ancestor . "#3b3b40")))
+    (face-spec-set (car entry)
+                   `((t (:foreground unspecified :background ,(cdr entry)
+                         :inherit unspecified :underline nil :box nil
+                         :weight unspecified)))
+                   'face-override-spec))
+  (dolist (face '(ediff-even-diff-A ediff-even-diff-B ediff-even-diff-C
+                  ediff-even-diff-Ancestor ediff-odd-diff-A ediff-odd-diff-B
+                  ediff-odd-diff-C ediff-odd-diff-Ancestor))
+    (face-spec-set face '((t (:foreground unspecified :background unspecified
+                             :inherit unspecified :underline nil :box nil)))
+                   'face-override-spec)))
+
 (setq ediff-window-setup-function #'ediff-setup-windows-plain)
 (setq ediff-split-window-function #'split-window-horizontally)
 
