@@ -24,6 +24,29 @@
   ;; Keep the existing project-local Biome policy for JavaScript/TypeScript.
   (setf (alist-get 'biome apheleia-formatters)
         '("npx" "--no-install" "biome" "format" "--stdin-file-path" filepath))
+
+  (defun my/rustfmt-edition-args ()
+    "Return rustfmt edition arguments for the current Cargo package."
+    (when-let* ((file buffer-file-name)
+                ((not (file-remote-p file)))
+                (directory (locate-dominating-file file "Cargo.toml")))
+      (let* ((manifest (expand-file-name "Cargo.toml" directory))
+             (default-directory directory)
+             (metadata (with-temp-buffer
+                         (unless (zerop (call-process "cargo" nil t nil "metadata"
+                                                     "--no-deps" "--format-version" "1"
+                                                     "--manifest-path" manifest))
+                           (error "Could not read Cargo metadata for %s" manifest))
+                         (json-parse-string (buffer-string) :object-type 'alist :array-type 'list)))
+             (package (seq-find (lambda (item)
+                                  (equal (file-truename (alist-get 'manifest_path item))
+                                         (file-truename manifest)))
+                                (alist-get 'packages metadata)))
+             (edition (alist-get 'edition package)))
+        (when edition (list "--edition" edition)))))
+
+  (setf (alist-get 'rustfmt apheleia-formatters)
+        '("rustfmt" "--quiet" "--emit" "stdout" (my/rustfmt-edition-args)))
   (defun my/biome-project-p ()
     "Return non-nil when this buffer belongs to a Biome project."
     (let ((dir (if buffer-file-name (file-name-directory buffer-file-name)
