@@ -206,7 +206,8 @@
 
 
 (use-package dashboard
-  :ensure t
+  :ensure (:wait t)
+  :demand t
   :config
   ;; لوگو (فعلاً لوگوی پیش‌فرض Emacs - بعداً عوضش کن)
   ;; (setq dashboard-banner-logo-title "Welcom")

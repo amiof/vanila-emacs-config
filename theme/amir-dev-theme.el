@@ -21,13 +21,13 @@
     (bg              . "#1d2021")
     (bg-main         . "#1d2021")
     (bg-soft         . "#282828")
-    (bg-highlight    . "#3c3836")
+    (bg-highlight    . "#282828")
     (bg-selection    . "#665c54")
     (bg-fold         . "#504945")
-    (bg-symbol       . "#313008")
-    (bg-search       . "#5a590f")
+    (bg-symbol       . "#313d31")
+    (bg-search       . "#544725")
 
-    (fg              . "#ebdbb2")
+    (fg              . "#fbf1c7")
     (fg-bright       . "#fbf1c7")
     (fg-soft         . "#d5c4a1")
     (fg-muted        . "#bdae93")
@@ -53,8 +53,8 @@
     (variable         . "#83a598")
     (local-variable   . "#83a598")
     (parameter        . "#83a598")
-    (function         . "#b8bb26")
-    (method           . "#b8bb26")
+    (function         . "#8ec07c")
+    (method           . "#8ec07c")
     (type             . "#fabd2f")
     (class            . "#fabd2f")
     (interface        . "#fabd2f")
@@ -77,15 +77,15 @@
     (matched-bracket  . "#ff8647")
     (error            . "#fb4934")
     (warning          . "#fabd2f")
-    (info             . "#83a598")
+    (info             . "#ebdbb2")
     (cursor           . "#fabd2f")
-    (mode-line        . "#32302f")
+    (mode-line        . "#3c3836")
     (border           . "#504945")
     (popup            . "#282828")
-    (write-symbol     . "#2f0d0d")
-    (read-symbol      . "#313008")
+    (write-symbol     . "#3e3237")
+    (read-symbol      . "#313d31")
     (completion-bg    . "#282828")
-    (completion-sel   . "#504945")
+    (completion-sel   . "#665c54")
     ))
 
 (defun amir-dev-color (name)
@@ -140,7 +140,7 @@
  ;; builtin = purple (DEFAULT_PREDEFINED_SYMBOL): Math, Array, console, ...
  `(font-lock-builtin-face ((t (:foreground ,(amir-dev-color 'constant)))))
 
- ;; Functions / Methods = green
+ ;; Functions / Methods = aqua
  `(font-lock-function-name-face ((t (:foreground ,(amir-dev-color 'function)))))
  `(font-lock-function-call-face ((t (:foreground ,(amir-dev-color 'function)))))
 
@@ -148,8 +148,8 @@
  `(font-lock-variable-name-face ((t (:foreground ,(amir-dev-color 'variable)))))
  `(font-lock-variable-use-face ((t (:foreground ,(amir-dev-color 'variable)))))
 
- ;; Types = yellow bold
- `(font-lock-type-face ((t (:foreground ,(amir-dev-color 'type) :weight bold))))
+ ;; Types = yellow
+ `(font-lock-type-face ((t (:foreground ,(amir-dev-color 'type)))))
  `(font-lock-constant-face ((t (:foreground ,(amir-dev-color 'constant)))))
 
  ;; Strings / Numbers
@@ -166,8 +166,10 @@
  `(font-lock-property-name-face ((t (:foreground ,(amir-dev-color 'field)))))
  `(font-lock-property-use-face ((t (:foreground ,(amir-dev-color 'field)))))
 
+ `(typescript-ts-jsx-tag-face ((t (:foreground ,(amir-dev-color 'tag)))))
+
  ;; Bracket matching
- `(show-paren-match ((t (:foreground ,(amir-dev-color 'matched-bracket) :weight bold))))
+ `(show-paren-match ((t (:background "#32302f"))))
  `(show-paren-mismatch
    ((t (:foreground ,(amir-dev-color 'error) :background "#611818" :weight bold))))
 
@@ -268,16 +270,16 @@
  'amir-dev
 
  `(diff-hl-insert
-   ((t (:foreground ,(amir-dev-color 'green)
-                    :background ,(amir-dev-color 'green)))))
+   ((t (:foreground "#79740e"
+                    :background "#79740e"))))
 
  `(diff-hl-delete
    ((t (:foreground ,(amir-dev-color 'red)
                     :background ,(amir-dev-color 'red)))))
 
  `(diff-hl-change
-   ((t (:foreground ,(amir-dev-color 'blue)
-                    :background ,(amir-dev-color 'blue)))))
+   ((t (:foreground "#415f69"
+                    :background "#415f69"))))
 
  `(diff-hl-unknown
    ((t (:foreground ,(amir-dev-color 'yellow)
@@ -303,22 +305,22 @@
 ;; ============================================================
 
 (defface amir-dev-semantic-declaration
-  '((t (:weight bold)))
+  '((t ()))
   "Semantic declaration modifier."
   :group 'amir-dev-theme)
 
 (defface amir-dev-semantic-definition
-  '((t (:weight bold)))
+  '((t ()))
   "Semantic definition modifier."
   :group 'amir-dev-theme)
 
 (defface amir-dev-semantic-readonly
-  '((t (:slant italic)))
+  '((t ()))
   "Semantic readonly modifier."
   :group 'amir-dev-theme)
 
 (defface amir-dev-semantic-static
-  '((t (:weight bold)))
+  '((t ()))
   "Semantic static modifier."
   :group 'amir-dev-theme)
 
@@ -333,12 +335,12 @@
   :group 'amir-dev-theme)
 
 (defface amir-dev-semantic-async
-  '((t (:slant italic)))
+  '((t ()))
   "Semantic async modifier."
   :group 'amir-dev-theme)
 
 (defface amir-dev-semantic-modification
-  '((t (:weight bold)))
+  '((t ()))
   "Semantic modification modifier."
   :group 'amir-dev-theme)
 
@@ -348,7 +350,7 @@
   :group 'amir-dev-theme)
 
 (defface amir-dev-semantic-default-library
-  '((t (:weight bold)))
+  '((t ()))
   "Semantic default library modifier."
   :group 'amir-dev-theme)
 
@@ -378,9 +380,9 @@
  `(tree-sitter-hl-face:variable.parameter ((t (:foreground ,(amir-dev-color 'parameter)))))
  `(tree-sitter-hl-face:property ((t (:foreground ,(amir-dev-color 'field)))))
  `(tree-sitter-hl-face:field ((t (:foreground ,(amir-dev-color 'field)))))
- `(tree-sitter-hl-face:type ((t (:foreground ,(amir-dev-color 'type) :weight bold))))
- `(tree-sitter-hl-face:type.builtin ((t (:foreground ,(amir-dev-color 'type) :weight bold))))
- `(tree-sitter-hl-face:type.definition ((t (:foreground ,(amir-dev-color 'type) :weight bold))))
+ `(tree-sitter-hl-face:type ((t (:foreground ,(amir-dev-color 'type)))))
+ `(tree-sitter-hl-face:type.builtin ((t (:foreground ,(amir-dev-color 'type)))))
+ `(tree-sitter-hl-face:type.definition ((t (:foreground ,(amir-dev-color 'type)))))
  `(tree-sitter-hl-face:keyword ((t (:foreground ,(amir-dev-color 'keyword)))))
  `(tree-sitter-hl-face:keyword.function ((t (:foreground ,(amir-dev-color 'keyword)))))
  `(tree-sitter-hl-face:keyword.return ((t (:foreground ,(amir-dev-color 'keyword)))))
@@ -509,16 +511,16 @@
    ((t (:foreground ,(amir-dev-color 'method)))))
 
  `(lsp-face-semhl-type
-   ((t (:foreground ,(amir-dev-color 'type) :weight bold))))
+   ((t (:foreground ,(amir-dev-color 'type)))))
 
  `(lsp-face-semhl-class
-   ((t (:foreground ,(amir-dev-color 'class) :weight bold))))
+   ((t (:foreground ,(amir-dev-color 'class)))))
 
  `(lsp-face-semhl-interface
-   ((t (:foreground ,(amir-dev-color 'interface) :weight bold))))
+   ((t (:foreground ,(amir-dev-color 'interface)))))
 
  `(lsp-face-semhl-enum
-   ((t (:foreground ,(amir-dev-color 'type) :weight bold))))
+   ((t (:foreground ,(amir-dev-color 'type)))))
 
  `(lsp-face-semhl-constant
    ((t (:foreground ,(amir-dev-color 'constant)))))
@@ -542,7 +544,7 @@
    ((t (:foreground ,(amir-dev-color 'comment) :slant italic))))
 
  `(lsp-face-semhl-default-library
-   ((t (:foreground ,(amir-dev-color 'type)))))
+   ((t (:foreground ,(amir-dev-color 'constant)))))
  )
 
 ;; ============================================================
@@ -719,7 +721,7 @@
 
  `(lsp-ui-doc-highlight-hover
    ((t
-     (:background ,(amir-dev-color 'bg-current-line)
+     (:background ,(amir-dev-color 'bg-highlight)
                   :foreground ,(amir-dev-color 'fg-bright)))))
 
  `(lsp-ui-doc-url

@@ -22,17 +22,9 @@
 
 ;; theme
 (use-package tokyo-night)
-(use-package doom-themes
-  :config
-  (load-theme 'doom-gruvbox t)
-  ;; Replace the theme's face definition itself so it is valid when new
-  ;; frames (including Corfu's popup) recalculate faces.
-  (custom-theme-set-faces
-   'doom-gruvbox
-   '(gnus-group-news-low-empty ((t (:inherit gnus-group-mail-1-empty :weight normal)))))
-  )
+(use-package doom-themes)
+(load-theme 'amir-dev t)
 
-;; (load-theme 'amir-dev t)
 
 
 ;; line number
