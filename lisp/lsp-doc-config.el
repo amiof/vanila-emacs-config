@@ -293,8 +293,8 @@ focus to that parent doc frame instead of the source buffer."
     (kbd "K") #'my/lsp-ui-doc-show-nested
     (kbd "F") #'lsp-ui-doc-focus-frame))
 
-(with-eval-after-load 'lsp-mode
-  (evil-define-key 'normal lsp-mode-map
+(with-eval-after-load 'evil
+  (evil-define-minor-mode-key 'normal 'lsp-mode
     (kbd "K") #'lsp-ui-doc-toggle))
 
 (provide 'lsp-doc-config)
