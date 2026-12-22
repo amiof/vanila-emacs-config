@@ -45,6 +45,21 @@
     (consult-ripgrep search-directory initial-input)))
 
 
+(defun my/treemacs-toggle-current-file (&optional arg)
+  "Toggle Treemacs and reveal the current file when opening it."
+  (interactive "P")
+  (require 'treemacs)
+  (let ((source (current-buffer))
+        (opening (not (eq (treemacs-current-visibility) 'visible))))
+    (treemacs arg)
+    (when (and opening (not arg) (buffer-live-p source))
+      (with-current-buffer source
+        (when buffer-file-name
+          (save-selected-window
+            (unless (treemacs--find-project-for-path buffer-file-name)
+              (treemacs-add-and-display-current-project))
+            (treemacs-find-file)))))))
+
 (defun my/treemacs-toggle-focus ()
   "Toggle cursor focus between Treemacs and last used window."
   (interactive)

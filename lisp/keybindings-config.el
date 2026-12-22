@@ -253,7 +253,7 @@
   ;;     "p k" 'popper-toggle-type)
 
   (my-leader-def
-    "o p" 'treemacs
+    "o p" 'my/treemacs-toggle-current-file
     "o f" 'treemacs-find-file
     "o t" 'consult-theme
     "o g" #'ghostel

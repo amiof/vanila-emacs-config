@@ -295,7 +295,8 @@ focus to that parent doc frame instead of the source buffer."
 
 (with-eval-after-load 'evil
   (evil-define-minor-mode-key 'normal 'lsp-mode
-    (kbd "K") #'lsp-ui-doc-toggle))
+    (kbd "K") #'lsp-ui-doc-toggle
+    (kbd "g t") #'lsp-find-type-definition))
 
 (provide 'lsp-doc-config)
 ;;; lsp-doc-config.el ends here
