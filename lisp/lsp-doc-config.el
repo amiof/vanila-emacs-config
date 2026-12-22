@@ -105,10 +105,11 @@ focus to that parent doc frame instead of the source buffer."
 
 (defun my/lsp-ui-doc--place-next-to (frame doc-frame parent)
   "Place FRAME beside DOC-FRAME, within PARENT."
-  (let* ((origin (frame-position parent))
-         (doc-position (frame-position doc-frame))
+  ;; frame-position can be parent-relative for child frames.
+  (let* ((origin (frame-edges parent 'native-edges))
+         (doc-position (frame-edges doc-frame 'outer-edges))
          (x (- (car doc-position) (car origin)))
-         (y (- (cdr doc-position) (cdr origin)))
+         (y (- (cadr doc-position) (cadr origin)))
          (parent-width (frame-pixel-width parent))
          (parent-height (frame-pixel-height parent)))
     (when (or (> (frame-pixel-width frame) parent-width)
@@ -126,7 +127,10 @@ focus to that parent doc frame instead of the source buffer."
       (set-frame-position frame next-x
                           (max 0 (min y (- parent-height height)))))))
 
-(defun my/lsp-ui-doc--display-nested (doc-frame doc-buffer symbol bounds contents)
+(defvar-local my/lsp-ui-doc--origin-uri nil
+  "URI containing the symbol shown in this documentation buffer.")
+
+(defun my/lsp-ui-doc--display-nested (doc-frame doc-buffer symbol bounds contents uri)
   "Show CONTENTS for SYMBOL beside DOC-FRAME."
   (when (and (frame-live-p doc-frame)
              (eq (selected-frame) doc-frame))
@@ -141,7 +145,27 @@ focus to that parent doc frame instead of the source buffer."
                                    (replace-regexp-in-string "\r" "" contents))))
       (when-let ((frame (lsp-ui-doc--get-frame)))
         (set-frame-parameter frame 'my/lsp-ui-doc-parent doc-frame)
+        (with-current-buffer (window-buffer (frame-root-window frame))
+          (setq-local my/lsp-ui-doc--origin-uri uri))
         (my/lsp-ui-doc--place-next-to frame doc-frame parent)))))
+
+(defun my/lsp-ui-doc--context-position (uri line offset)
+  "Find LINE in URI and return the LSP position at OFFSET within it."
+  (let* ((buffer (get-file-buffer (lsp--uri-to-path uri)))
+         (trimmed (string-trim line))
+         (indent (- (length line) (length (string-trim-left line)))))
+    (when (and buffer (not (string-empty-p trimmed)) (>= offset indent))
+      (let ((column-function lsp--position-column-function)
+            (move-function lsp--move-to-column-function))
+        (with-current-buffer buffer
+          (let ((lsp--position-column-function column-function)
+                (lsp--move-to-column-function move-function))
+            (save-restriction
+              (widen)
+              (save-excursion
+                (goto-char (point-min))
+                (when (search-forward trimmed nil t)
+                  (lsp--point-to-position (+ (match-beginning 0) (- offset indent))))))))))))
 
 (defun my/lsp-ui-doc--symbol-position (uri range symbol)
   "Find SYMBOL within RANGE in the file at URI."
@@ -172,14 +196,27 @@ focus to that parent doc frame instead of the source buffer."
     (unless (bound-and-true-p lsp-mode)
       (lsp))))
 
+(defun my/lsp-ui-doc--identifier-bounds ()
+  "Return bounds of the identifier at point in documentation."
+  (save-excursion
+    (let ((chars "[:alnum:]_$"))
+      (skip-chars-backward chars)
+      (let ((start (point)))
+        (skip-chars-forward chars)
+        (when (< start (point)) (cons start (point)))))))
+
 (defun my/lsp-ui-doc-show-nested ()
   "Show hover documentation for the symbol at point in a nested doc frame."
   (interactive)
   (let* ((doc-frame (selected-frame))
          (doc-buffer (current-buffer))
          (source (my/lsp-ui-doc--source-buffer))
-         (bounds (bounds-of-thing-at-point 'symbol))
-         (symbol (and bounds (thing-at-point 'symbol t))))
+         (bounds (my/lsp-ui-doc--identifier-bounds))
+         (symbol (and bounds (buffer-substring-no-properties (car bounds) (cdr bounds))))
+         (origin my/lsp-ui-doc--origin-uri)
+         (line-start (line-beginning-position))
+         (line (buffer-substring-no-properties line-start (line-end-position)))
+         (offset (and bounds (- (car bounds) line-start))))
     (cond
      ((not symbol)
       (user-error "No symbol at point"))
@@ -196,16 +233,18 @@ focus to that parent doc frame instead of the source buffer."
                                (match (seq-find (lambda (s)
                                                  (equal (lsp-get s :name) symbol))
                                                candidates)))
-                          (if (not match)
-                              (message "No LSP symbol named %s" symbol)
-                            (let* ((location (lsp-get match :location))
-                                   (uri (lsp--location-uri location))
+                            (let* ((location (and match (lsp-get match :location)))
+                                   (uri (if location (lsp--location-uri location) origin))
                                    (start (with-current-buffer source
-                                       (my/lsp-ui-doc--open-target uri)
-                                       (my/lsp-ui-doc--symbol-position
-                                        uri (lsp--location-range location) symbol))))
+                                       (when uri
+                                         (if location
+                                             (progn
+                                               (my/lsp-ui-doc--open-target uri)
+                                               (my/lsp-ui-doc--symbol-position
+                                                uri (lsp--location-range location) symbol))
+                                           (my/lsp-ui-doc--context-position uri line offset))))))
                               (if (not start)
-                                  (message "Could not locate %s in %s" symbol uri)
+                                  (message "No LSP symbol named %s" symbol)
                                 (with-current-buffer source
                                   (lsp-request-async
                                  "textDocument/hover"
@@ -217,16 +256,35 @@ focus to that parent doc frame instead of the source buffer."
                                                           (lsp-get hover :contents)))))
                                      (if (and contents (not (string-empty-p contents)))
                                          (my/lsp-ui-doc--display-nested
-                                          doc-frame doc-buffer symbol bounds contents)
+                                          doc-frame doc-buffer symbol bounds contents uri)
                                        (message "No documentation found for %s" symbol))))
                                  :mode 'detached
-                                 :cancel-token :my-doc-nested-hover))))))))))
+                                 :cancel-token :my-doc-nested-hover)))))))))
         (with-current-buffer source
-          (lsp-request-async
-           "workspace/symbol" (list :query symbol)
-           finish
-           :mode 'detached
-           :cancel-token :my-doc-workspace-symbol)))))))
+          (let ((search (lambda ()
+                          (lsp-request-async
+                           "workspace/symbol" (list :query symbol)
+                           finish :mode 'detached
+                           :cancel-token :my-doc-workspace-symbol))))
+            (if (or origin (not (lsp-feature? "textDocument/definition")))
+                (funcall search)
+              (lsp-request-async
+               "textDocument/definition" (lsp--text-document-position-params)
+               (lambda (locations)
+                 (when (buffer-live-p source)
+                   (with-current-buffer source
+                     ;; lsp--merge-results converts arrays to lists.
+                     (let ((location (cond
+                                      ((vectorp locations) (seq-first locations))
+                                      ((and (consp locations) (not (keywordp (car locations))))
+                                       (car locations))
+                                      (t locations))))
+                       (when location
+                         (setq origin (lsp--location-uri location))
+                         (my/lsp-ui-doc--open-target origin))
+                       (funcall search)))))
+               :mode 'detached
+               :cancel-token :my-doc-definition)))))))))
 
 (with-eval-after-load 'lsp-ui-doc
   (evil-define-minor-mode-key '(normal visual insert) 'lsp-ui-doc-frame-mode
