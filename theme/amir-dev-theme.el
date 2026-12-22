@@ -83,7 +83,7 @@
     (border           . "#504945")
     (popup            . "#282828")
     (write-symbol     . "#3e3237")
-    (read-symbol      . "#313d31")
+    (read-symbol      . "#25302a")
     (completion-bg    . "#282828")
     (completion-sel   . "#665c54")
     ))
@@ -404,14 +404,15 @@
 ;; LSP highlight (symbol read/write on cursor, NOT semantic tokens)
 ;; ============================================================
 
-;; (custom-theme-set-faces
-;;  'amir-dev
-;;  `(lsp-face-highlight-textual
-;;    ((t (:background ,(amir-dev-color 'read-symbol) :foreground ,(amir-dev-color 'fg-bright)))))
-;;  `(lsp-face-highlight-read
-;;    ((t (:background ,(amir-dev-color 'read-symbol) :foreground ,(amir-dev-color 'fg-bright)))))
-;;  `(lsp-face-highlight-write
-;;    ((t (:background ,(amir-dev-color 'write-symbol) :foreground ,(amir-dev-color 'fg-bright)))))
+ (custom-theme-set-faces
+ 'amir-dev
+ `(lsp-face-highlight-textual
+   ((t (:background ,(amir-dev-color 'read-symbol) :foreground ,(amir-dev-color 'fg-bright)))))
+ `(lsp-face-highlight-read
+   ((t (:background ,(amir-dev-color 'read-symbol) :foreground ,(amir-dev-color 'fg-bright) :underline t))))
+ `(lsp-face-highlight-write
+   ((t (:background ,(amir-dev-color 'write-symbol) :foreground ,(amir-dev-color 'fg-bright) :weight bold))))
+ )
 ;;  `(lsp-headerline-breadcrumb-path-face ((t (:foreground ,(amir-dev-color 'fg-dim)))))
 ;;  `(lsp-headerline-breadcrumb-path-error-face ((t (:foreground ,(amir-dev-color 'red)))))
 ;;  `(lsp-headerline-breadcrumb-path-info-face ((t (:foreground ,(amir-dev-color 'blue)))))
