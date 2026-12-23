@@ -175,7 +175,7 @@ Mouse movement cancels Corfu's pending completion before it can run."
 
   ;; ;; کلیدهای داکیومنت
   (evil-define-key 'normal lsp-ui-mode-map
-    (kbd "F") #'lsp-ui-doc-focus-frame
+    (kbd "F") #'my/lsp-doc-focus
     (kbd "q") #'lsp-ui-doc-hide))
 
 (require 'lsp-doc-config)

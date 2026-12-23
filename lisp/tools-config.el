@@ -232,7 +232,24 @@
   (setq dashboard-center-content t)
 
   ;; فعال‌سازی
-  (dashboard-setup-startup-hook))
+  (dashboard-setup-startup-hook)
+  ;; A startup warning can leave a second window showing the empty scratch buffer.
+  (when (null (cdr command-line-args))
+    (setq initial-buffer-choice (lambda () (get-buffer-create dashboard-buffer-name)))
+    (add-hook 'window-setup-hook
+              (lambda ()
+                (when-let* ((dashboard (get-buffer-window dashboard-buffer-name))
+                            (scratch (get-buffer-window "*scratch*"))
+                            ((not (buffer-modified-p (window-buffer scratch)))))
+                  (cond
+                   ((window-deletable-p scratch)
+                    (select-window dashboard)
+                    (delete-window scratch))
+                   ((window-deletable-p dashboard)
+                    (set-window-buffer scratch (window-buffer dashboard))
+                    (select-window scratch)
+                    (delete-window dashboard)))))
+              100)))
 
 
 

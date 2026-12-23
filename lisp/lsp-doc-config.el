@@ -74,10 +74,41 @@
 (defun my/lsp-ui-doc--hide-descendants (&rest _)
   "Delete nested documents when the main document is hidden."
   (when-let ((frame (lsp-ui-doc--get-frame)))
+    ;; A mouse or window change can hide the hover without running q.
+    (when (and (eq window-system 'pgtk)
+               (eq (frame-focus) frame))
+      (redirect-frame-focus (selected-frame) nil))
     (my/lsp-ui-doc--delete-descendants frame)))
 
 (with-eval-after-load 'lsp-ui-doc
   (advice-add 'lsp-ui-doc--hide-frame :before #'my/lsp-ui-doc--hide-descendants))
+
+(defun my/lsp-doc-focus ()
+  "Navigate the floating doc without transferring GTK keyboard focus."
+  (interactive)
+  (if (not (eq window-system 'pgtk))
+      (lsp-ui-doc-focus-frame)
+    (when-let* ((child (lsp-ui-doc--get-frame))
+                ((frame-visible-p child))
+                (source (frame-parent child)))
+      ;; Keep the native input context on the top-level Wayland surface.
+      (remove-hook 'post-command-hook #'lsp-ui-doc--hide-frame)
+      (set-frame-parameter child 'lsp-ui-doc--no-focus nil)
+      (set-frame-parameter child 'cursor-type t)
+      (with-current-buffer (window-buffer (frame-root-window child))
+        (setq cursor-type 'box))
+      (select-frame child t)
+      (redirect-frame-focus source child))))
+
+(defun my/lsp-doc-return-focus (target)
+  "Return keyboard input to TARGET after leaving a floating doc."
+  (if (not (eq window-system 'pgtk))
+      (select-frame-set-input-focus target)
+    (let ((source (frame-parent)))
+      (redirect-frame-focus source nil)
+      (select-frame target t)
+      (unless (eq source target)
+        (redirect-frame-focus source target)))))
 
 (defun my/lsp-ui-doc-close ()
   "Close the current documentation frame.
@@ -91,14 +122,17 @@ focus to that parent doc frame instead of the source buffer."
                         (with-current-buffer (window-buffer (frame-root-window parent))
                           (bound-and-true-p lsp-ui-doc-frame-mode)))))
     (if (not nested-p)
-        (lsp-ui-doc-hide)
+        (progn
+          (when (and (eq window-system 'pgtk) (frame-parent frame))
+            (my/lsp-doc-return-focus (frame-parent frame)))
+          (lsp-ui-doc-hide))
       (when (and (bound-and-true-p lsp-ui-doc--unfocus-frame-timer)
                  (timerp lsp-ui-doc--unfocus-frame-timer))
         (cancel-timer lsp-ui-doc--unfocus-frame-timer))
       (let ((nested-buffer (window-buffer (frame-root-window frame))))
         (my/lsp-ui-doc--delete-descendants frame)
         (set-frame-parameter parent 'lsp-ui-doc-frame nil)
-        (select-frame-set-input-focus parent)
+        (my/lsp-doc-return-focus parent)
         (delete-frame frame)
         (when (buffer-live-p nested-buffer)
           (kill-buffer nested-buffer))))))
@@ -291,7 +325,7 @@ focus to that parent doc frame instead of the source buffer."
     (kbd "q") #'my/lsp-ui-doc-close
     (kbd "<escape>") #'my/lsp-ui-doc-close
     (kbd "K") #'my/lsp-ui-doc-show-nested
-    (kbd "F") #'lsp-ui-doc-focus-frame))
+    (kbd "F") #'my/lsp-doc-focus))
 
 (with-eval-after-load 'evil
   (evil-define-minor-mode-key 'normal 'lsp-mode
