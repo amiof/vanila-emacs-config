@@ -170,6 +170,7 @@
     "g l" 'diff-hl-revert-hunk
     "g r" 'vc-revert
     "g f" 'my/ediff-changed-files
+    "g t" 'my/git-changes-toggle
     "g e" 'my/ediff-with-git-rev
     "g h" 'magit-log-buffer-file 
     )
