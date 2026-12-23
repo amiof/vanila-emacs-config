@@ -1,10 +1,14 @@
-;;; compiles.el 
+;;; compiles.el --- Project build menu -*- lexical-binding: t; -*-
+
+(require 'project-builds)
+(global-set-key (kbd "C-c r") #'project-builds-repeat)
+(global-set-key (kbd "<f9>") #'ts-problems-build)
 
 (use-package compile-multi
   :ensure t
-  :bind
-  (("C-c c" . compile-multi)
-   ("C-c r" . compile-multi-rerun)))
+  :commands compile-multi)
+
+(global-set-key (kbd "C-c c") #'project-builds-menu)
 
 
 (use-package consult-compile-multi
@@ -15,34 +19,8 @@
 
 
 (with-eval-after-load 'compile-multi
-(setq compile-multi-default-directory
-      (lambda ()
-        (when-let* ((project (project-current)))
-          (project-root project))))
-(push
- '(
-   (file-exists-p "Cargo.toml")
-   ("cargo:Build" . "cargo build")
-   ("cargo:Run" . "cargo run")
-   ("cargo:Test" . "cargo test"))
- compile-multi-config)
+  (add-to-list 'compile-multi-config '(t project-builds-tasks)))
 
-(push
- '(
-   (file-exists-p "go.mod")
-   ("go:Build" . "go build")
-   ("go:Run" . "go run .")
-   ("go:Test" . "go test ./..."))
- compile-multi-config)
-
-(push
- '(
-   (file-exists-p "package.json")
-   ("node:Dev" . "pnpm dev")
-   ("node:Build" . "pnpm build")
-   ("node:Test" . "pnpm test"))
- compile-multi-config)
-)
 (use-package compile-multi-nerd-icons
   :after (compile-multi nerd-icons-completion)
   :config

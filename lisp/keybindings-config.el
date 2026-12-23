@@ -209,6 +209,7 @@
 
   ;; LSP / Code
   (my-leader-def
+    "c c" #'project-builds-menu
     "d r" #'my-rust-debug
     "d g" #'my-go-debug
     "d d" #'dap-debug

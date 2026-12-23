@@ -6,13 +6,13 @@
 ;; Main monospace font (used for all fixed‑width text)
 (set-face-attribute 'default nil
                     :family "JetBrains Mono Nerd Font"
-                    :height 106       ; 15 pt × 10 = 150
+                    :height 130       ; 15 pt × 10 = 150
                     :weight 'semilight)  ; semi‑light → semilight
 
 ;; Variable‑pitch font (used by mixed‑pitch modes, Org, etc.)
 (set-face-attribute 'variable-pitch nil
                     :family "JetBrains Mono Nerd Font"
-                    :height 106)         ; 14 pt
+                    :height 130)         ; 14 pt
 
 (setq inhibit-startup-screen t)
 

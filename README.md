@@ -147,20 +147,25 @@ press `SPC` and wait. Highlights:
 | `SPC f g` / `SPC s s` | Ripgrep project search |
 | `SPC p p` / `SPC p f` | Switch project / find file in project |
 | `SPC g g` / `SPC g s` | Magit status / show hunk |
-| `SPC c a` / `SPC c r` / `SPC c f` | Code action / references / format |
-| `SPC c s` | Complete a snippet and enter insert mode |
-| `SPC r n` / `SPC r f` | Rename symbol / format buffer |
+| `SPC c c` / `SPC c a` / `SPC c r` / `SPC c f` | Project build menu / code action / references / format |
+| `SPC c d` / `SPC r n` / `SPC r f` | Describe symbol / rename symbol / format buffer |
+| `SPC c s` / `C-c C-s` | Complete a snippet and enter insert mode |
+| `SPC c y` / `SPC r e` | Copy errors / list errors |
+| `SPC r l` / `SPC r b` | ESLint fix all / Biome fix all |
 | `SPC o p` / `SPC o t` | Treemacs / theme picker |
 | `SPC t t` / `SPC o g` | vterm / Ghostel terminal |
 | `SPC k t` / `SPC k c` | Toggle / cycle popup buffers |
 | `SPC w h/j/k/l` / `SPC w u` | Window nav / undo window layout |
-| `K` / `g D` | LSP doc at point / find references |
+| `K` / `g D` / `g t` | LSP doc / find references / find type definition |
 | `f` / `t` | Avy jump to char / line |
 | `m` / `M` | Next / previous *real* buffer |
 | `M-j` / `M-k` | Move line/selection down / up |
-| `C-=` / `C-;` | Expand region / iedit multi-cursor |
+| `C-=` / `C--` | Expand / contract region |
+| `C-c ;` / `C-;` | iedit multi-cursor / Embark DWIM |
+| `g c c` / `\|` / `C-h/j/k/l` | Toggle comment / split window / window nav |
 | `jk` | Escape to normal mode |
 | `C-c k` | Smart close (window → popup → buffer) |
+| `C-c c` / `C-c r` | Project build menu / repeat last build |
 
 ---
 
@@ -208,19 +213,197 @@ Open a Go file and press `SPC d g`. Files ending in `_test.go` start the debugge
 | `F` | Focus the documentation window for scrolling when `lsp-ui-mode` is active |
 | `] r` | Go to the next highlighted occurrence |
 | `[ r` | Go to the previous highlighted occurrence |
+| `g t` | Go to type definition (in `lsp-mode`) |
 | `*` / `#` | Search forward / backward for the word at point |
+
+Path navigation, LSP references and symbol info:
+
+| Key | Action |
+|---|---|
+| `g D` | Find references |
+| `g t` | Find type definition |
+| `SPC c d` | Describe symbol at point |
+| `SPC c y` | Copy flycheck errors as kill text |
+| `SPC r d` | Consult LSP diagnostics |
+| `SPC r e` | List flycheck errors |
+| `SPC [` / `SPC ]` | Jump backward / forward (Evil jump list) |
+| `g c c` | Toggle comment on the line/region |
+
+In a documentation frame (`lsp-ui-doc-frame-mode`), press `q` or `Escape` to close it and `F` to focus it.
 
 Navigation with `] r` and `[ r` requires an active language server with document highlight support. It moves through occurrences in the current file and wraps around. The LSP documentation window is limited to 150 columns and 40 lines.
 
 ### Completion and projects
 
-In a code buffer, `C-c C-/` starts completion manually. In the Corfu menu, use `Tab` and `Shift+Tab` to navigate and `Enter` to insert the selected candidate.
+In a code buffer, `C-c C-/` or `C-SPC` starts completion manually. In the Corfu menu, use `Tab` and `Shift+Tab` to navigate and `Enter` to insert the selected candidate. `C-c C-s` completes a snippet at point.
+
 
 In the Evil command line opened with `:`, select a candidate with `Tab`, then press `Enter` to insert it and `Enter` again to execute the command. In the `M-x` command list, use `Tab` and `Shift+Tab` to navigate and `Enter` to execute the selected command.
 
 `SPC f g` starts a ripgrep search in the current directory using the active region or the symbol at point as the initial input.
 
 `SPC p p` lists known projects and prompts for a file after a project is selected. Run `M-x projectile-discover-projects-in-search-path` to discover projects manually.
+
+### Files and buffers
+
+| Key | Action |
+|---|---|
+| `SPC f f` | Find file |
+| `SPC f n` | Find file in project |
+| `SPC f g` | Ripgrep project search (region/symbol at point) |
+| `SPC f r` | Recent files |
+| `SPC f s` | Save buffer |
+| `SPC b b` | Switch to a real (file) buffer |
+| `SPC b d` | Smart close |
+| `SPC q q` | Kill Emacs |
+| `SPC q d` | Quit ediff |
+
+### Search
+
+| Key | Action |
+|---|---|
+| `SPC s s` | `consult-ripgrep` |
+| `SPC s b` | `consult-line` |
+
+### Git
+
+| Key | Action |
+|---|---|
+| `SPC g g` | Magit status |
+| `SPC g s` | Show commit hunk |
+| `SPC g l` | Revert hunk |
+| `SPC g r` | `vc-revert` |
+| `SPC g f` | Ediff changed files |
+| `SPC g e` | Ediff with a git revision |
+| `SPC g h` | Magit log for the current file |
+| `]c` / `[c` | Next / previous diff-hl hunk (Normal state) |
+
+### Projects
+
+| Key | Action |
+|---|---|
+| `SPC p p` | Switch project and open Treemacs |
+| `SPC p f` | Find file in project |
+| `SPC p d` | Find directory in project |
+| `SPC p r` | Recent files in project |
+| `SPC p s` | Project ripgrep |
+| `SPC p k` | Kill project buffers |
+| `SPC p c` | Compile project |
+| `SPC p t` | Test project |
+| `SPC p R` | Replace in project |
+| `SPC p i` | Invalidate projectile cache |
+| `SPC p a` / `SPC p x` | Add / remove known project |
+| `SPC j` | Toggle focus between Treemacs and last window |
+
+### Bookmarks
+
+| Key | Action |
+|---|---|
+| `SPC m s` | Set bookmark |
+| `SPC m d` | Delete bookmark |
+| `SPC m l` | List bookmarks |
+| `SPC m j` | Jump to bookmark |
+
+### Code, refactor and diagnostics
+
+| Key | Action |
+|---|---|
+| `SPC c c` | Project build menu |
+| `SPC c a` | Execute code action |
+| `SPC c d` | Describe symbol at point |
+| `SPC c f` | Format buffer with LSP |
+| `SPC c r` | Find references |
+| `SPC c s` | Complete a snippet after point |
+| `SPC c y` | Copy flycheck errors as kill text |
+| `SPC r n` | Rename symbol |
+| `SPC r l` | ESLint fix all |
+| `SPC r b` | Biome fix all |
+| `SPC r f` | Format buffer with Apheleia |
+| `SPC r d` | Consult LSP diagnostics |
+| `SPC r e` | List flycheck errors |
+| `SPC [` / `SPC ]` | Jump backward / forward |
+
+### Open, help and windows
+
+| Key | Action |
+|---|---|
+| `SPC o p` | Toggle Treemacs for the current file |
+| `SPC o f` | Treemacs find file |
+| `SPC o t` | Theme picker |
+| `SPC o g` / `SPC o G` | Ghostel terminal / full-window Ghostel |
+| `SPC o i` | Toggle imenu list |
+| `SPC h f` | Helpful callable |
+| `SPC h v` | Helpful variable |
+| `SPC h k` | Helpful key |
+| `SPC h c` | Helpful command |
+| `SPC w d` | Delete window |
+| `SPC w h/j/k/l` | Window left / down / up / right |
+| `SPC w u` / `SPC w r` | Winner undo / redo |
+| `SPC w w` | Save some buffers |
+| `SPC w c` | Save buffer |
+| `SPC w q` | Save buffers and kill terminal |
+| `SPC t t` | vterm |
+| `SPC t d` | Occur on TODO tags |
+| `SPC k t` / `SPC k c` / `SPC k k` | Toggle / cycle / switch popup type |
+
+### Crux
+
+| Key | Action |
+|---|---|
+| `SPC x x` | Transpose windows |
+| `SPC x w` | Swap windows |
+| `SPC x r` | Rename file and buffer |
+| `SPC x d` | Delete file and buffer |
+| `SPC x b` | Kill other buffers |
+| `SPC x o` | Open with |
+| `SPC x s` | Sudo edit |
+| `SPC x c` | Duplicate and comment line/region |
+
+### Project build and TS problems panel
+
+| Key | Action |
+|---|---|
+| `C-c c` | Project build menu (replaces `compile-multi`'s on this key) |
+| `C-c r` | Repeat last project build |
+| `<f9>` | Build/lint current project and show TS problems panel |
+| `RET` (panel) | Open the item under point |
+| `g` (panel) | Rebuild |
+| `a` / `e` / `w` (panel) | Show all / errors only / warnings only |
+| `q` (panel) | Hide panel |
+
+### Global and Evil-normal shortcuts
+
+| Key | Action |
+|---|---|
+| `C-SPC` | Completion at point (insert state too) |
+| `C-c C-/` | Completion at point |
+| `C-c C-s` | Snippet completion (`snippy-capf`) |
+| `C-c k` | Smart close |
+| `C-c b` | Toggle background transparency only |
+| `C-c ;` | iedit multi-cursor |
+| `C-;` | Embark DWIM (overrides iedit's `C-;`) |
+| `C-=` / `C--` | Expand / contract region |
+| `C-.` | Embark act |
+| `C-h B` | Embark bindings |
+| ``C-` `` / `C-M-<` / ``C-M-` `` | Toggle / cycle / switch popup type |
+| `C-a` / `C-k` | Move to beginning of line / smart kill line |
+| `C-c D` / `C-c R` | Delete / rename file and buffer |
+| `C-c C-k` | Kill other buffers |
+| `C-c d` / `C-c M-d` | Duplicate line/region / duplicate and comment |
+| `C-c o` / `C-c u` / `C-c e` | Open with / view URL / eval and replace |
+| `C-x 4 t` | Transpose windows |
+| `C-c s` | Toggle imenu list (overrides `crux-swap-windows`) |
+| `C-c l` | LSP keymap prefix (e.g. `C-c l d` consult LSP diagnostics) |
+| `C-c j` | Debug prefix: `g` Go, `r` Rust, `d` debug, `b` breakpoint, `c` continue, `n` next, `i` step in, `o` step out, `q` disconnect |
+| `H` / `L` | First non-blank / end of line (Normal state) |
+| `f` / `t` | Avy jump to char / line |
+| `\|` | Split window right (Normal state) |
+| `J` / `C-h` / `C-j` / `C-k` / `C-l` | Other window / window nav (Normal state) |
+| `]t` / `[t` | Next / previous TODO tag (Normal state) |
+| `M-j` / `M-k` | Move line/selection down / up |
+| `jk` | Escape to normal mode |
+
+`C-;` is bound to `iedit-mode` by the iedit package and later rebound to `embark-dwim` by the embark package, so `embark-dwim` wins; `C-c ;` remains iedit. `C-c s` is similarly rebound from `crux-swap-windows` to `imenu-list-smart-toggle` by the later `imenu-list` package.
 
 ---
 
