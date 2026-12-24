@@ -67,12 +67,4 @@
       (select-window (get-mru-window nil nil t))
     (treemacs-select-window)))
 
-(defun my/projectile-switch-project-and-treemacs ()
-  (interactive)
-  (projectile-switch-project)
-  (when (and (featurep 'treemacs)
-             (eq (treemacs-current-visibility) 'visible))
-    (treemacs-display-current-project-exclusively)))
-
-
 (provide 'utils-config)

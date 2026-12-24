@@ -1,3 +1,31 @@
+(use-package perspective
+  :ensure (:host github :repo "nex3/perspective-el")
+  :demand t
+  :init
+  (setq persp-suppress-no-prefix-key-warning t)
+  :config
+  (persp-mode 1)
+  (with-eval-after-load 'consult
+    (setq consult-buffer-sources '(persp-consult-source))))
+
+(use-package treemacs-perspective
+  :ensure t
+  :after (treemacs perspective)
+  :config
+  (treemacs-set-scope-type 'Perspectives))
+
+(defun my/project-workspace ()
+  "Restore the selected Projectile workspace or open its first file."
+  (let* ((root (file-name-as-directory (expand-file-name default-directory)))
+         (name (abbreviate-file-name (directory-file-name root)))
+         (new (not (member name (persp-names)))))
+    (when new
+      (with-current-buffer (persp-get-scratch-buffer name)
+        (setq default-directory root)))
+    (persp-switch name)
+    (when new
+      (projectile-find-file))))
+
 (use-package projectile
   :ensure t
   :demand t
@@ -58,7 +86,7 @@
 
   :config
   (setq projectile-switch-project-action
-        #'projectile-find-file))
+        #'my/project-workspace))
 
 
 (use-package consult-projectile

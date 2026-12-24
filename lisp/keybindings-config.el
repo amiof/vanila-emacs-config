@@ -46,7 +46,9 @@
 (defun my/real-buffer-p (buffer)
   "Return non-nil if BUFFER is a 'real' user file buffer."
   (let ((name (buffer-name buffer)))
-    (and (not (string-prefix-p " " name))
+    (and (or (not (bound-and-true-p persp-mode))
+             (persp-is-current-buffer buffer))
+         (not (string-prefix-p " " name))
          (not (string-prefix-p "*" name))
          (not (minibufferp buffer))
          (buffer-file-name buffer)
@@ -187,7 +189,9 @@
     )
 
   (my-leader-def
-    "p p" #'my/projectile-switch-project-and-treemacs
+    "p p" #'projectile-switch-project
+    "p w" #'persp-switch
+    "p l" #'persp-switch-last
     "p f" #'projectile-find-file
     "p d" #'projectile-find-dir
     "p r" #'projectile-recentf
