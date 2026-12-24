@@ -48,29 +48,49 @@
                                  (format "%s: %s" (or (plist-get msg :ruleId) "ESLint")
                                          (plist-get msg :message))))))
 
+(defun ts-problems--show-path ()
+  "Show the absolute path for the current row in the echo area."
+  (when-let* ((path (get-text-property (point) 'ts-path))
+              ((not (active-minibuffer-window))))
+    (let ((message-log-max nil))
+      (message "%s" path))))
+
 (defun ts-problems--render ()
   "Display the selected diagnostics grouped by severity and file."
-  (let ((inhibit-read-only t))
+  (let ((inhibit-read-only t)
+        (icons (and (display-graphic-p) (require 'nerd-icons nil t))))
     (erase-buffer)
     (insert (propertize (format "  %s   %s   %s\n" (or ts-problems--cargo "TypeScript") ts-problems--status
-                                ts-problems--config) 'face 'bold)
+                                (file-name-nondirectory ts-problems--config))
+                        'ts-path (expand-file-name ts-problems--config) 'face 'bold)
             "  [a] All    [e] Errors    [w] Warnings    [RET] Open    [g] Rebuild    [q] Hide\n")
     (dolist (kind '("error" "warning"))
       (when (or (null ts-problems--filter) (equal kind ts-problems--filter))
         (let ((items (cl-remove-if-not (lambda (x) (equal (car x) kind))
                                        ts-problems--items))
-              (previous :none))
+              (previous :none)
+              (icon (if icons
+                        (nerd-icons-codicon (concat "nf-cod-" kind) :face (intern kind))
+                      (propertize (if (equal kind "error") "✖" "⚠") 'face (intern kind)))))
           (insert (propertize (format "\n  %ss (%d)\n" (capitalize kind) (length items))
                               'face (intern kind)))
           (dolist (item (sort items (lambda (x y) (string< (or (nth 1 x) "")
                                                           (or (nth 1 y) "")))))
-            (pcase-let ((`(,_ ,file ,line ,column ,msg) item))
+            (pcase-let* ((`(,_ ,file ,line ,column ,msg) item)
+                         (path (and file (expand-file-name file))))
               (unless (equal previous file)
-                (insert (propertize (format "    %s\n" (or file "Project")) 'face 'bold))
+                (insert "    ")
+                (let ((start (line-beginning-position)))
+                  (if file
+                      (insert (if icons (nerd-icons-icon-for-file file) "▤")
+                              " " (propertize (file-name-nondirectory file) 'face 'bold))
+                    (insert "Project"))
+                  (insert "\n")
+                  (put-text-property start (point) 'ts-path path))
                 (setq previous file))
-              (insert (propertize (format "      %s%s\n"
+              (insert (propertize (format "      %s  %s%s\n" icon
                                           (if file (format "%d:%d  " line column) "") msg)
-                                  'ts-item item 'mouse-face 'highlight)))))))
+                                  'ts-path path 'ts-item item 'mouse-face 'highlight)))))))
     (goto-char (point-min))
     (when-let* ((pos (text-property-not-all (point-min) (point-max) 'ts-item nil)))
       (goto-char pos))))
@@ -92,13 +112,18 @@
     (recenter)))
 
 (define-derived-mode ts-problems-mode special-mode "TS Problems"
-  "Show project build diagnostics.")
+  "Show project build diagnostics."
+  (add-hook 'post-command-hook #'ts-problems--show-path nil t))
 
 (declare-function evil-set-initial-state "evil-core" (mode state))
 
 (with-eval-after-load 'evil
   (evil-set-initial-state 'ts-problems-mode 'emacs))
 
+(keymap-set ts-problems-mode-map "h" #'left-char)
+(keymap-set ts-problems-mode-map "j" #'next-line)
+(keymap-set ts-problems-mode-map "k" #'previous-line)
+(keymap-set ts-problems-mode-map "l" #'right-char)
 (keymap-set ts-problems-mode-map "RET" #'ts-problems--visit)
 (keymap-set ts-problems-mode-map "g"
             (lambda ()

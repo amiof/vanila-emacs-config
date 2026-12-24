@@ -147,14 +147,8 @@
   ;; ---------------------------------------------------------------------------
   (defun my-diff-hl-define-bitmap (&optional frame)
     (when (display-graphic-p frame)
-      (let* ((height (max 1 (frame-char-height frame)))
-             (width 4) 
-             (bits (make-vector height (1- (expt 2 width)))))
-        (define-fringe-bitmap 'my-diff-hl-bitmap
-          bits
-          height
-          width
-          'center))))
+      ;; Repeat a solid four-pixel stripe across the entire display row.
+      (define-fringe-bitmap 'my-diff-hl-bitmap [#b1111] 1 4 '(top t))))
 
   (my-diff-hl-define-bitmap)
   (add-hook 'after-make-frame-functions #'my-diff-hl-define-bitmap)

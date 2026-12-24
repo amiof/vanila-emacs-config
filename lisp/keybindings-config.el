@@ -312,6 +312,7 @@
 
   ;; Terminal 
   (my-leader-def
+    "t b" #'my/toggle-transparency-bg
     "t t" 'vterm
     "t d"  'hl-todo-occur
     )

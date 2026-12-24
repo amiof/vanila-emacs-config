@@ -143,7 +143,7 @@ press `SPC` and wait. Highlights:
 
 | Keys | Action |
 |---|---|
-| `SPC SPC` / `SPC f f` | Switch buffer / find file |
+| `SPC SPC` / `SPC f f` | Switch buffer in current workspace / find file |
 | `SPC f g` / `SPC s s` | Ripgrep project search |
 | `SPC p p` / `SPC p f` | Switch project / find file in project |
 | `SPC g g` / `SPC g s` | Magit status / show hunk |
@@ -158,7 +158,7 @@ press `SPC` and wait. Highlights:
 | `SPC w h/j/k/l` / `SPC w u` | Window nav / undo window layout |
 | `K` / `g D` / `g t` | LSP doc / find references / find type definition |
 | `f` / `t` | Avy jump to char / line |
-| `m` / `M` | Next / previous *real* buffer |
+| `m` / `M` | Next / previous file buffer in the current workspace |
 | `M-j` / `M-k` | Move line/selection down / up |
 | `C-=` / `C--` | Expand / contract region |
 | `C-c ;` / `C-;` | iedit multi-cursor / Embark DWIM |
@@ -242,7 +242,7 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 
 `SPC f g` starts a ripgrep search in the current directory using the active region or the symbol at point as the initial input.
 
-`SPC p p` lists known projects and prompts for a file after a project is selected. Run `M-x projectile-discover-projects-in-search-path` to discover projects manually.
+`SPC p p` prompts for a file on the first visit. Returning to a project restores its buffers, window layout and Treemacs workspace within the same Emacs session. Run `M-x projectile-discover-projects-in-search-path` to discover projects manually.
 
 ### Files and buffers
 
@@ -253,7 +253,7 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | `SPC f g` | Ripgrep project search (region/symbol at point) |
 | `SPC f r` | Recent files |
 | `SPC f s` | Save buffer |
-| `SPC b b` | Switch to a real (file) buffer |
+| `SPC b b` | Switch to a file buffer in the current workspace |
 | `SPC b d` | Smart close |
 | `SPC q q` | Kill Emacs |
 | `SPC q d` | Quit ediff |
@@ -282,7 +282,9 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 
 | Key | Action |
 |---|---|
-| `SPC p p` | Switch project and open Treemacs |
+| `SPC p p` | Create or restore the project workspace |
+| `SPC p w` | Select a Perspective workspace |
+| `SPC p l` | Return to the previous workspace |
 | `SPC p f` | Find file in project |
 | `SPC p d` | Find directory in project |
 | `SPC p r` | Recent files in project |
@@ -342,6 +344,7 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | `SPC w w` | Save some buffers |
 | `SPC w c` | Save buffer |
 | `SPC w q` | Save buffers and kill terminal |
+| `SPC t b` | Toggle background transparency (also `C-c b`) |
 | `SPC t t` | vterm |
 | `SPC t d` | Occur on TODO tags |
 | `SPC k t` / `SPC k c` / `SPC k k` | Toggle / cycle / switch popup type |
@@ -359,13 +362,18 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | `SPC x s` | Sudo edit |
 | `SPC x c` | Duplicate and comment line/region |
 
-### Project build and TS problems panel
+### Project build and Problems panel
+
+Use `SPC c c` to choose a TypeScript or Cargo build. In the Problems panel,
+each file heading shows its icon and filename. Move to a heading or diagnostic
+to see the absolute path in the echo area. Error and warning icons mark individual diagnostics.
 
 | Key | Action |
 |---|---|
 | `C-c c` | Project build menu (replaces `compile-multi`'s on this key) |
 | `C-c r` | Repeat last project build |
 | `<f9>` | Build/lint current project and show TS problems panel |
+| `h` / `j` / `k` / `l` (panel) | Move left / down / up / right |
 | `RET` (panel) | Open the item under point |
 | `g` (panel) | Rebuild |
 | `a` / `e` / `w` (panel) | Show all / errors only / warnings only |

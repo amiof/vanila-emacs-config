@@ -35,3 +35,20 @@
             (kill-buffer)))
       (when (get-buffer panel) (kill-buffer panel))
       (delete-directory default-directory t))))
+
+(ert-deftest ts-problems-file-labels-and-paths ()
+  (with-temp-buffer
+    (ts-problems-mode)
+    (setq default-directory "/tmp/example/"
+          ts-problems--config "/tmp/example/tsconfig.json"
+          ts-problems--items '(("error" "src/index.ts" 1 2 "bad")
+                               ("warning" "lib/index.ts" 3 4 "unused")))
+    (ts-problems--render)
+    (should-not (string-match-p "/" (buffer-string)))
+    (goto-char (point-min))
+    (dolist (dir '("src" "lib"))
+      (search-forward "index.ts")
+      (let ((path (expand-file-name (concat dir "/index.ts"))))
+        (should (equal (get-text-property (point) 'ts-path) path))
+        (forward-line 1)
+        (should (equal (ts-problems--show-path) path))))))
