@@ -89,20 +89,162 @@
     (sort (split-string (buffer-string) "\0" t) #'string-lessp)))
 
 (defun my-git-tree-refresh ()
-  "Read tracked changes and untracked files separately."
+  "Read index, worktree and untracked paths independently."
   (interactive)
-  (let* ((rev my-git-tree--revision)
-         (unborn (and (equal rev "HEAD")
-                      (not (zerop (process-file "git" nil nil nil
-                                               "rev-parse" "--verify" "HEAD")))))
-         (changed (if unborn
-                      (my-git-tree--paths "ls-files" "--cached" "-z")
-                    (my-git-tree--paths "diff" "--name-only" "-z" rev "--")))
-         (untracked (my-git-tree--paths "ls-files" "--others"
-                                        "--exclude-standard" "-z")))
+  (let ((base (unless (equal my-git-tree--revision "HEAD")
+                (list my-git-tree--revision))))
     (setq my-git-tree--groups
-          (list (cons "Changed" changed) (cons "Untracked" untracked))))
+          (list (cons "Stage" (my-git-tree--paths "diff" "--cached" "--no-renames"
+                                                  "--name-only" "-z" "--"))
+                (cons "Changed" (apply #'my-git-tree--paths "diff" "--no-renames"
+                                      "--name-only" "-z" (append base '("--"))))
+                (cons "Untracked" (my-git-tree--paths "ls-files" "--others"
+                                                      "--exclude-standard" "-z")))))
   (my-git-tree--render))
+
+(defun my-git-tree--editor ()
+  "Return a regular editor window."
+  (or (cl-find-if (lambda (win) (not (window-parameter win 'window-side)))
+                  (window-list nil 'nomini))
+      (user-error "No editor window available")))
+
+(defvar-local my-git-tree--draft nil)
+(defvar-local my-git-tree--tree nil)
+(defvar-local my-git-tree--push nil)
+
+(defun my-git-tree--file ()
+  "Return the file at point, rejecting headings and directories."
+  (let ((path (cdr (get-text-property (line-beginning-position) 'git-node))))
+    (unless (and path (not (string-empty-p path)) (not (directory-name-p path)))
+      (user-error "Select a file"))
+    path))
+
+(defun my-git-tree-visit ()
+  "Open the selected file in an editor window."
+  (interactive)
+  (let ((file (expand-file-name (my-git-tree--file))))
+    (unless (file-exists-p file) (user-error "File was deleted"))
+    (select-window (my-git-tree--editor))
+    (find-file file)))
+
+(defun my-git-tree--git (&rest args)
+  "Run Git with ARGS and report failures without losing the draft."
+  (with-temp-buffer
+    (unless (zerop (apply #'process-file "git" nil t nil "--literal-pathspecs" args))
+      (user-error "%s" (string-trim (buffer-string))))
+    (string-trim (buffer-string))))
+
+(defun my-git-tree-stage (&optional undo)
+  "Stage the file at point, or unstage it when UNDO is non-nil."
+  (interactive)
+  (let ((path (my-git-tree--file)))
+    (when (and undo (not (equal (car (get-text-property (line-beginning-position) 'git-node)) "Stage")))
+      (user-error "Select a staged file"))
+    (if undo
+        (my-git-tree--git "reset" "-q" "--" path)
+      (when-let* ((buf (get-file-buffer (expand-file-name path)))
+                  ((buffer-modified-p buf)))
+        (user-error "Save the file before staging"))
+      (my-git-tree--git "add" "--" path))
+    (setq my-git-tree--folded
+          (cl-remove-if (lambda (node)
+                          (and (or undo (equal (car node) "Stage"))
+                               (string-prefix-p (cdr node) path)))
+                        my-git-tree--folded))
+    (my-git-tree-refresh)
+    (goto-char (point-min))
+    (when-let* ((match (text-property-search-forward
+                        'git-node path (lambda (target node)
+                                         (equal target (cdr node))))))
+      (goto-char (prop-match-beginning match)))))
+
+(defun my-git-tree-unstage ()
+  "Remove the selected file from the index, keeping local edits."
+  (interactive)
+  (my-git-tree-stage t))
+
+(defun my-git-tree-return ()
+  "Return from the message box to its tree."
+  (interactive)
+  (select-window (or (get-buffer-window my-git-tree--tree)
+                     (user-error "Reopen the Git sidebar"))))
+
+(defvar-keymap my-git-message-mode-map
+  "<escape>" #'my-git-tree-return
+  "C-c C-k" #'my-git-tree-return
+  "C-c C-c" (lambda () (interactive) (my-git-tree-return) (my-git-tree-commit)))
+
+(define-derived-mode my-git-message-mode text-mode "Commit"
+  "Edit a repository-specific commit message."
+  (setq-local header-line-format " ┌─ Commit message ─────────────┐"
+              mode-line-format " └─ Esc back · C-c C-c commit ─┘")
+  (visual-line-mode 1))
+
+(defun my-git-tree--box ()
+  "Display the draft beneath the tree and return its window."
+  (let ((tree (current-buffer)))
+    (unless (buffer-live-p my-git-tree--draft)
+      (setq my-git-tree--draft
+            (get-buffer-create (format "*Git message: %s*" default-directory))))
+    (with-current-buffer my-git-tree--draft
+      (unless (derived-mode-p 'my-git-message-mode) (my-git-message-mode))
+      (setq my-git-tree--tree tree))
+    (let ((window (display-buffer-in-side-window
+                   my-git-tree--draft
+                   '((side . left) (slot . 2) (window-width . 35)
+                     (window-parameters . ((no-other-window . t)))))))
+      (when (window-live-p window)
+        (window-resize window (window-resizable window (- 7 (window-total-height window)))))
+      window)))
+
+(defun my-git-tree-edit ()
+  "Focus the commit message box."
+  (interactive)
+  (select-window (or (my-git-tree--box) (user-error "No room for message box"))))
+
+(defun my-git-tree-commit ()
+  "Commit only the index using the current draft."
+  (interactive)
+  (unless (buffer-live-p my-git-tree--draft) (my-git-tree--box))
+  (let ((draft (with-current-buffer my-git-tree--draft
+                 (string-trim (buffer-substring-no-properties (point-min) (point-max))))))
+    (when (string-empty-p draft)
+      (my-git-tree-edit)
+      (user-error "Enter a commit message first"))
+    (unless (my-git-tree--paths "diff" "--cached" "--name-only" "-z")
+      (user-error "No staged changes"))
+    (let ((result (my-git-tree--git "commit" "-m" draft)))
+      (with-current-buffer my-git-tree--draft
+        (erase-buffer)
+        (set-buffer-modified-p nil))
+      (my-git-tree-refresh)
+      (message "%s" result))))
+
+(defun my-git-tree-push ()
+  "Push the current branch using Git's configured destination."
+  (interactive)
+  (when (process-live-p my-git-tree--push) (user-error "Push already running"))
+  (let ((log (get-buffer-create (format "*Git push: %s*" default-directory))))
+    (with-current-buffer log (erase-buffer))
+    (setq my-git-tree--push
+          (make-process
+           :name "git-push" :buffer log :command '("git" "push")
+           :connection-type 'pipe
+           :sentinel (lambda (proc _event)
+                       (when (memq (process-status proc) '(exit signal))
+                         (if (zerop (process-exit-status proc))
+                             (message "Git push succeeded")
+                           (when (buffer-live-p log) (display-buffer log))
+                           (message "Git push failed"))))))
+    (message "Pushing…")))
+
+(defun my-git-tree-close ()
+  "Hide the tree and draft together."
+  (interactive)
+  (when-let* ((win (and (buffer-live-p my-git-tree--draft)
+                        (get-buffer-window my-git-tree--draft))))
+    (delete-window win))
+  (delete-window (get-buffer-window (current-buffer))))
 
 (defun my-git-tree-open ()
   "Toggle a section or directory, or start Ediff for a file."
@@ -119,9 +261,7 @@
       (my-git-tree--render))
      (t
       (let ((file (expand-file-name path))
-            (window (cl-find-if
-                     (lambda (win) (not (window-parameter win 'window-side)))
-                     (window-list nil 'nomini))))
+            (window (my-git-tree--editor)))
         (select-window window)
         (let ((already-open (get-file-buffer file)))
           (with-current-buffer (find-file-noselect file)
@@ -140,17 +280,26 @@
   "j" #'next-line
   "k" #'previous-line
   "g" #'my-git-tree-refresh
-  "q" #'delete-window
+  "o" #'my-git-tree-visit
+  "e" #'my-git-tree-open
+  "s" #'my-git-tree-stage
+  "u" #'my-git-tree-unstage
+  "i" #'my-git-tree-edit
+  "c" #'my-git-tree-commit
+  "p" #'my-git-tree-push
+  "q" #'my-git-tree-close
   "SPC g t" #'my/git-changes-toggle)
 
 (define-derived-mode my-git-tree-mode special-mode "Git Changes"
-  "Browse changed files with RET, refresh with g and close with q."
+  "Review, stage, commit and push Git changes."
   (setq-local truncate-lines t)
-  (setq-local cursor-type nil)
+  (setq-local cursor-type nil
+              mode-line-format " s:+ u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
   (hl-line-mode 1))
 
 (with-eval-after-load 'evil
+  (evil-set-initial-state 'my-git-message-mode 'emacs)
   (evil-set-initial-state 'my-git-tree-mode 'emacs))
 
 (defun my/git-changes-toggle (&optional prefix)
@@ -162,7 +311,7 @@
                       (eq major-mode 'my-git-tree-mode)))
                   (window-list nil 'nomini))))
     (if visible
-        (delete-window visible)
+        (with-selected-window visible (my-git-tree-close))
       (let* ((root (or (my-git-root) (user-error "Not in a Git repository")))
              (rev (if prefix (read-string "Revision: " nil nil "HEAD") "HEAD"))
              (buffer (get-buffer-create (format "*Git changes: %s*" root))))
@@ -173,7 +322,8 @@
         (select-window
          (display-buffer-in-side-window
           buffer '((side . left) (slot . 1) (window-width . 35)
-                   (window-parameters . ((no-other-window . t))))))))))
+                   (window-parameters . ((no-other-window . t))))))
+        (my-git-tree--box)))))
 
 (provide 'git-changes-tree)
 ;;; git-changes-tree.el ends here

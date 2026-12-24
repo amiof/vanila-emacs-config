@@ -270,6 +270,7 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | Key | Action |
 |---|---|
 | `SPC g g` | Magit status |
+| `SPC g t` | Toggle the changes tree and commit message box |
 | `SPC g s` | Show commit hunk |
 | `SPC g l` | Revert hunk |
 | `SPC g r` | `vc-revert` |
@@ -277,6 +278,25 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | `SPC g e` | Ediff with a git revision |
 | `SPC g h` | Magit log for the current file |
 | `]c` / `[c` | Next / previous diff-hl hunk (Normal state) |
+
+#### Git changes sidebar
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Move down / up |
+| `o` | Open the file in the editor |
+| `e` / `RET` | Run Ediff, or fold a folder or section |
+| `s` / `u` | Stage the entire saved file / unstage it and keep edits |
+| `i` | Write a multiline commit message below the tree |
+| `Esc` or `C-c C-k` | Return to the tree, keeping the draft |
+| `c` | Commit all staged changes using the draft |
+| `C-c C-c` | Commit directly from the message box |
+| `p` | Run `git push` with the configured destination |
+| `g` / `q` | Refresh / hide the sidebar |
+
+A file with additional edits after staging appears in both **Stage** and
+**Changed**. Only its staged version is committed. Drafts survive refreshes
+and closing the panel within the same Emacs session.
 
 ### Projects
 
