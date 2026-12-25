@@ -102,9 +102,39 @@
                                                       "--exclude-standard" "-z")))))
   (my-git-tree--render))
 
+(defun my-git-tree--visible-window ()
+  "Return the Git tree window on the selected frame."
+  (cl-find-if (lambda (win)
+                (with-current-buffer (window-buffer win)
+                  (eq major-mode 'my-git-tree-mode)))
+              (window-list nil 'nomini)))
+
+(defun my-git-tree-focus ()
+  "Focus the Git tree and remember the current editor window."
+  (interactive)
+  (let ((tree (or (my-git-tree--visible-window)
+                  (user-error "Git sidebar is closed"))))
+    (unless (window-parameter nil 'window-side)
+      (set-window-parameter tree 'my-git-editor (selected-window)))
+    (select-window tree)))
+
+(defun my-git-tree--focus-binding (fallback)
+  "Use Git tree navigation when visible, otherwise return FALLBACK."
+  (if (and (not (window-parameter nil 'window-side))
+           (my-git-tree--visible-window))
+      #'my-git-tree-focus
+    fallback))
+
+(defun my-git-tree-focus-editor ()
+  "Return to the editor without closing the Git tree."
+  (interactive)
+  (select-window (my-git-tree--editor)))
+
 (defun my-git-tree--editor ()
   "Return a regular editor window."
-  (or (cl-find-if (lambda (win) (not (window-parameter win 'window-side)))
+  (or (let ((editor (window-parameter nil 'my-git-editor)))
+        (and (window-live-p editor) editor))
+      (cl-find-if (lambda (win) (not (window-parameter win 'window-side)))
                   (window-list nil 'nomini))
       (user-error "No editor window available")))
 
@@ -274,6 +304,7 @@
   (my-git-tree-open))
 
 (defvar-keymap my-git-tree-mode-map
+  "C-l" #'my-git-tree-focus-editor
   "RET" #'my-git-tree-open
   "TAB" #'my-git-tree-open
   "<mouse-1>" #'my-git-tree-click
@@ -305,11 +336,7 @@
 (defun my/git-changes-toggle (&optional prefix)
   "Toggle the Git sidebar.  With PREFIX, prompt for a revision."
   (interactive "P")
-  (let ((visible (cl-find-if
-                  (lambda (win)
-                    (with-current-buffer (window-buffer win)
-                      (eq major-mode 'my-git-tree-mode)))
-                  (window-list nil 'nomini))))
+  (let ((visible (my-git-tree--visible-window)))
     (if visible
         (with-selected-window visible (my-git-tree-close))
       (let* ((root (or (my-git-root) (user-error "Not in a Git repository")))
@@ -319,10 +346,10 @@
           (unless (eq major-mode 'my-git-tree-mode) (my-git-tree-mode))
           (setq default-directory root my-git-tree--revision rev)
           (my-git-tree-refresh))
-        (select-window
-         (display-buffer-in-side-window
+        (display-buffer-in-side-window
           buffer '((side . left) (slot . 1) (window-width . 35)
-                   (window-parameters . ((no-other-window . t))))))
+                   (window-parameters . ((no-other-window . t)))))
+        (my-git-tree-focus)
         (my-git-tree--box)))))
 
 (provide 'git-changes-tree)
