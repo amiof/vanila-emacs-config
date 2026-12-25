@@ -68,8 +68,9 @@
 
 (defvar neoscroll--timer nil "Current animation timer")
 (defvar neoscroll--active nil "Whether animation is active")
-(defvar neoscroll--interrupt-flag nil "Interrupt flag")
-(defvar neoscroll--target-line 0 "Target line to scroll to")
+(defvar neoscroll--started nil)
+(defvar neoscroll--window nil)
+(defvar neoscroll--buffer nil)
 (defvar neoscroll--relative-line 0 "Current relative line position")
 (defvar neoscroll--total-lines 0 "Total lines to scroll")
 (defvar neoscroll--current-opts nil "Current scroll options")
@@ -89,40 +90,11 @@
     (_ progress)))
 
 (defun neoscroll--interrupt (&rest _)
-  (when neoscroll--timer
-    (cancel-timer neoscroll--timer)
-    (setq neoscroll--timer nil neoscroll--active nil
-          neoscroll--interrupt-flag t neoscroll--saved-goal-column nil))
-  (when (or (bound-and-true-p hl-line-mode)
-            (bound-and-true-p global-hl-line-mode))
-    (run-hooks 'post-command-hook)))
-
-(defun neoscroll--check-input ()
-  (when (and neoscroll--active (input-pending-p))
-    (neoscroll--interrupt) t))
-
-(defun neoscroll--line-pixel-height ()
-  (if (display-graphic-p) (line-pixel-height) 1))
-
-(defun neoscroll--compute-time-step (remaining)
-  (let* ((range (abs neoscroll--total-lines))
-         (dur (or (plist-get neoscroll--current-opts :duration) 0.25))
-         (dur-ms (* dur 1000))
-         (easing (or (plist-get neoscroll--current-opts :easing) neoscroll-easing)))
-    (cond
-     ((< remaining 1) 1000)
-     ((eq easing 'linear)
-      (max 1 (floor (/ dur-ms (max 1 (1- range))))))
-     (t
-      (let* ((ef (pcase easing
-                   ('quadratic (lambda (x) (- 1 (expt (- 1 x) 0.5))))
-                   ('cubic (lambda (x) (- 1 (expt (- 1 x) (/ 1.0 3)))))
-                   ('sine (lambda (x) (/ (* 2 (asin x)) pi)))
-                   (_ (lambda (x) x))))
-             (x1 (/ (float (- range remaining)) range))
-             (x2 (/ (float (- range (1- remaining))) range))
-             (ts (floor (* dur-ms (- (funcall ef x2) (funcall ef x1))))))
-        (max 1 ts))))))
+  "Cancel the pending frame without running unrelated command hooks."
+  (when neoscroll--timer (cancel-timer neoscroll--timer))
+  (setq neoscroll--timer nil neoscroll--active nil
+        neoscroll--window nil neoscroll--buffer nil
+        neoscroll--saved-goal-column nil))
 
 (defun neoscroll-scroll (lines &optional opts)
   (let* ((opts (or opts '())) (move-cursor (if (plist-member opts :move-cursor)
@@ -140,48 +112,51 @@
         (setq neoscroll--saved-goal-column
               (or goal-column temporary-goal-column (current-column))))
       (setq neoscroll--current-opts opts neoscroll--total-lines lines
-            neoscroll--target-line lines neoscroll--relative-line 0)
+            neoscroll--relative-line 0)
       (when neoscroll-pre-hook (funcall neoscroll-pre-hook info))
-      (setq neoscroll--active t neoscroll--interrupt-flag nil)
+      (setq neoscroll--active t neoscroll--started (float-time)
+            neoscroll--window (selected-window) neoscroll--buffer (current-buffer))
       (neoscroll--scroll-one-step move-cursor info))))
 
-(defun neoscroll--lines-to-scroll ()
-  (- neoscroll--target-line neoscroll--relative-line))
-
 (defun neoscroll--scroll-one-step (move-cursor info)
-  (let ((remaining (neoscroll--lines-to-scroll)))
-    (cond
-     ((or neoscroll--interrupt-flag (neoscroll--check-input) (zerop remaining))
-      (when (or (bound-and-true-p hl-line-mode)
-                (bound-and-true-p global-hl-line-mode))
-        (run-hooks 'post-command-hook))
-      (when (and (featurep 'evil) neoscroll--saved-goal-column move-cursor)
-        (setq temporary-goal-column neoscroll--saved-goal-column))
-      (when neoscroll-post-hook (funcall neoscroll-post-hook info))
-      (setq neoscroll--timer nil neoscroll--active nil
-            neoscroll--saved-goal-column nil))
-     (t
-      (let ((active-backup neoscroll--active))
-        (setq neoscroll--active nil)
-        (unwind-protect
-            (if (> remaining 0)
-                (progn (scroll-up 1) (forward-line 1)
-                       (when (and (featurep 'evil) neoscroll--saved-goal-column)
-                         (move-to-column neoscroll--saved-goal-column)))
-              (progn (scroll-down 1) (forward-line -1)
-                     (when (and (featurep 'evil) neoscroll--saved-goal-column)
-                       (move-to-column neoscroll--saved-goal-column))))
-          (setq neoscroll--active active-backup)))
-      (setq neoscroll--relative-line
-            (+ neoscroll--relative-line (if (> remaining 0) 1 -1)))
-      (when (or (bound-and-true-p hl-line-mode)
-                (bound-and-true-p global-hl-line-mode))
-        (run-hooks 'post-command-hook))
-      (let ((ts (/ (neoscroll--compute-time-step (abs (neoscroll--lines-to-scroll)))
-                   1000.0)))
-        (setq neoscroll--timer
-              (run-with-timer ts nil #'neoscroll--scroll-one-step
-                              move-cursor info)))))))
+  "Draw one frame, skipping intermediate lines when redisplay falls behind."
+  (setq neoscroll--timer nil)
+  (if (or (not neoscroll--active)
+          (not (eq neoscroll--window (selected-window)))
+          (not (eq neoscroll--buffer (window-buffer)))
+          (input-pending-p))
+      (neoscroll--interrupt)
+    (with-current-buffer neoscroll--buffer
+      (let* ((duration (or (plist-get neoscroll--current-opts :duration)
+                           neoscroll-scroll-duration))
+             (elapsed (- (float-time) neoscroll--started))
+             (progress (if (> duration 0) (min 1.0 (max 0.0 (/ elapsed duration))) 1.0))
+             (easing (or (plist-get neoscroll--current-opts :easing) neoscroll-easing))
+             (distance (max 1 (round (* (abs neoscroll--total-lines)
+                                        (neoscroll--apply-easing progress easing)))))
+             (target (if (< neoscroll--total-lines 0) (- distance) distance))
+             (delta (- target neoscroll--relative-line)))
+        (condition-case nil
+            (unless (zerop delta)
+              (let ((origin (point)))
+                (if (> delta 0) (scroll-up delta) (scroll-down (- delta)))
+                (when move-cursor
+                  (goto-char origin)
+                  (forward-line delta)
+                  (when neoscroll--saved-goal-column
+                    (move-to-column neoscroll--saved-goal-column))))
+              (setq neoscroll--relative-line target))
+          ((beginning-of-buffer end-of-buffer) (setq progress 1.0)))
+        (if (or (>= progress 1.0) (= target neoscroll--total-lines))
+            (progn
+              (when (and move-cursor neoscroll--saved-goal-column)
+                (setq temporary-goal-column neoscroll--saved-goal-column))
+              (neoscroll--interrupt)
+              (when (bound-and-true-p hl-line-mode) (hl-line-highlight))
+              (when neoscroll-post-hook (funcall neoscroll-post-hook info)))
+          (setq neoscroll--timer
+                (run-with-timer (min (/ 1.0 60) (- duration elapsed)) nil
+                                #'neoscroll--scroll-one-step move-cursor info)))))))
 
 (defun neoscroll-ctrl-u (&optional opts)
   (interactive)
@@ -220,6 +195,8 @@
              (set (intern (concat "neoscroll-" (symbol-name key))) value)))
   (when (and (display-graphic-p)
              (fboundp 'pixel-scroll-precision-mode))
+    ;; Keep precise touchpad input without animating each wheel notch.
+    (setq pixel-scroll-precision-interpolate-mice nil)
     (pixel-scroll-precision-mode 1)))
 
 (defun neoscroll--setup-evil-integration ()
@@ -262,12 +239,23 @@
 ;; ═════════════════════════════════════════════════════════════════════════════
 
 (setq neoscroll-easing 'linear)
-(setq neoscroll-scroll-duration 0.15)
-(setq neoscroll-page-duration 0.25)
+(setq neoscroll-scroll-duration 0.10)
+(setq neoscroll-page-duration 0.15)
 (setq neoscroll-line-duration 0.025)
 (setq neoscroll-line-step 1)
 (setq neoscroll-stop-eof t)
 (setq neoscroll-hide-cursor t)
+
+(defun neoscroll--editor-margin ()
+  "Keep eight screen lines around point while moving through a file."
+  (when (or buffer-file-name (derived-mode-p 'prog-mode 'text-mode))
+    (unless (or (minibufferp) (derived-mode-p 'my-git-message-mode))
+      (setq-local scroll-margin 8
+                  maximum-scroll-margin 0.5
+                  scroll-conservatively 101))))
+
+(add-hook 'after-change-major-mode-hook #'neoscroll--editor-margin)
+(add-hook 'find-file-hook #'neoscroll--editor-margin)
 
 ;; Enable neoscroll globally
 (neoscroll-mode 1)
