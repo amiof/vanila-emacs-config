@@ -20,6 +20,7 @@
 (create-or-load-custom-file)
 (require 'lsp-config)
 (require 'evil-config)
+(require 'vundo-config)
 (require 'utils-config)
 (require 'tools-config)
 (require 'ui-config)

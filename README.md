@@ -156,6 +156,12 @@ press `SPC` and wait. Highlights:
 | `SPC t t` / `SPC o g` | vterm / Ghostel terminal |
 | `SPC k t` / `SPC k c` | Toggle / cycle popup buffers |
 | `SPC w h/j/k/l` / `SPC w u` | Window nav / undo window layout |
+| `SPC g t` | Open or close the Git changes panel |
+| In Git panel: `j/k`, `e`, `o`, `s`, `u` | Move through entries, diff against HEAD, visit file, stage, unstage |
+| In Git panel: `i`, `c`, `p`, `h`, `q` | Edit commit message, commit staged changes, push, view file history, close panel |
+| In file history: `j/k`, `e`, `h/q` | Select commit and preview it, compare selected commit in Ediff, return to Git panel |
+| `SPC v v` | Open the current buffer's Vundo undo tree |
+| In Vundo: `h/l`, `j/k`, `RET`, `q` | Move backward/forward, choose undo branch, accept selected state, cancel |
 | `K` / `g D` / `g t` | LSP doc / find references / find type definition |
 | `f` / `t` | Avy jump to char / line |
 | `m` / `M` | Next / previous file buffer in the current workspace |

@@ -4,6 +4,7 @@
 (declare-function my-git-root "git-tools-config")
 (require 'git-tools-config)
 (require 'text-property-search)
+(require 'git-panel-tools)
 
 (defvar-local my-git-tree--groups nil)
 (defvar-local my-git-tree--folded nil)
@@ -66,6 +67,7 @@
 
 (defun my-git-tree--render ()
   "Redraw the grouped tree and restore the selected node."
+  (use-local-map my-git-tree-mode-map)
   (require 'nerd-icons nil t)
   (let ((inhibit-read-only t)
         (selected (get-text-property (line-beginning-position) 'git-node))
@@ -75,7 +77,7 @@
       (cl-incf total (length (cdr section)))
       (my-git-tree--section (car section) (cdr section)))
     (setq header-line-format
-          (list (format " Git · %d  " total) 'my-git-tree--revision))
+          (list (format " Git · %d  h:History  " total) 'my-git-tree--revision))
     (goto-char (point-min))
     (when selected
       (when-let* ((match (text-property-search-forward 'git-node selected t)))
@@ -91,6 +93,7 @@
 (defun my-git-tree-refresh ()
   "Read index, worktree and untracked paths independently."
   (interactive)
+  (my-git-tree-history-exit)
   (let ((base (unless (equal my-git-tree--revision "HEAD")
                 (list my-git-tree--revision))))
     (setq my-git-tree--groups
@@ -230,7 +233,14 @@
 (defun my-git-tree-edit ()
   "Focus the commit message box."
   (interactive)
-  (select-window (or (my-git-tree--box) (user-error "No room for message box"))))
+  (my-git-tree-history-exit)
+  (select-window (or (and (buffer-live-p my-git-tree--draft)
+                          (get-buffer-window my-git-tree--draft))
+                     (my-git-tree--box)
+                     (user-error "No room for message box")))
+  (when (bound-and-true-p evil-local-mode) (evil-emacs-state))
+  (setq-local cursor-type '(bar . 3))
+  (message "Commit message · Esc to return · C-c C-c to commit"))
 
 (defun my-git-tree-commit ()
   "Commit only the index using the current draft."
@@ -271,6 +281,7 @@
 (defun my-git-tree-close ()
   "Hide the tree and draft together."
   (interactive)
+  (my-git-tree-history-exit)
   (when-let* ((win (and (buffer-live-p my-git-tree--draft)
                         (get-buffer-window my-git-tree--draft))))
     (delete-window win))
@@ -291,11 +302,12 @@
       (my-git-tree--render))
      (t
       (let ((file (expand-file-name path))
+            (layout (current-window-configuration))
             (window (my-git-tree--editor)))
         (select-window window)
         (let ((already-open (get-file-buffer file)))
           (with-current-buffer (find-file-noselect file)
-            (my/ediff-with-git-rev rev (not already-open)))))))))
+            (my/ediff-with-git-rev rev (not already-open) layout))))))))
 
 (defun my-git-tree-click (event)
   "Activate the row clicked by EVENT."
@@ -304,6 +316,8 @@
   (my-git-tree-open))
 
 (defvar-keymap my-git-tree-mode-map
+  "<escape>" #'ignore
+  "h" #'my-git-tree-history
   "C-l" #'my-git-tree-focus-editor
   "RET" #'my-git-tree-open
   "TAB" #'my-git-tree-open
@@ -316,6 +330,7 @@
   "s" #'my-git-tree-stage
   "u" #'my-git-tree-unstage
   "i" #'my-git-tree-edit
+  "ه" #'my-git-tree-edit
   "c" #'my-git-tree-commit
   "p" #'my-git-tree-push
   "q" #'my-git-tree-close

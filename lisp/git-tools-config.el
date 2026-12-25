@@ -14,12 +14,12 @@
              (not (buffer-modified-p my-ediff-head-file-buffer)))
     (kill-buffer my-ediff-head-file-buffer)))
 
-(defun my/ediff-with-git-rev (&optional rev cleanup-file-buffer)
+(defun my/ediff-with-git-rev (&optional rev cleanup-file-buffer return-layout)
   "Compare current buffer with a Git revision using Ediff.
 Default revision is HEAD.
 With prefix argument, ask for revision.
 When CLEANUP-FILE-BUFFER is non-nil, close the file buffer on exit
-if it has not been modified."
+if it has not been modified.  Restore RETURN-LAYOUT when supplied."
   (interactive
    (list
     (if current-prefix-arg
@@ -58,7 +58,7 @@ if it has not been modified."
 
     ;; Startup hooks run in the control buffer, before Ediff takes focus.
     (let ((file-buf (and cleanup-file-buffer (current-buffer)))
-          (window-config (current-window-configuration)))
+          (window-config (or return-layout (current-window-configuration))))
       (ediff-buffers
        rev-buf (current-buffer)
        (list (lambda ()

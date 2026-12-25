@@ -142,6 +142,7 @@
 
   (my-leader-def
     "SPC" 'consult-buffer
+    "v v" #'my-vundo
     )
 
   ;; Files
