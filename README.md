@@ -172,6 +172,7 @@ press `SPC` and wait. Highlights:
 | `jk` | Escape to normal mode |
 | `C-c k` | Smart close (window → popup → buffer) |
 | `C-c c` / `C-c r` | Project build menu / repeat last build |
+| `SPC m p` / `SPC m v` / `SPC m e` | Markdown preview (Mermaid) / export and preview / export |
 
 ---
 
@@ -331,6 +332,24 @@ and closing the panel within the same Emacs session.
 | `SPC m d` | Delete bookmark |
 | `SPC m l` | List bookmarks |
 | `SPC m j` | Jump to bookmark |
+
+### Markdown
+
+Markdown buffers are rendered with the Emacs Lisp renderer
+[`commonmark-gfm`](https://github.com/kn66/commonmark-gfm.el) (no pandoc/cmark
+required). Mermaid code blocks render as diagrams via the Mermaid.js module from
+the jsDelivr CDN, so the preview window needs network access to jsDelivr.
+
+| Key | Action |
+|---|---|
+| `SPC m p` | Render the buffer to HTML and open it in the browser (Mermaid works) |
+| `SPC m v` | Export `basename.html` and open it in the browser |
+| `SPC m e` | Export `basename.html` without opening a browser |
+
+`SPC m p` appears in `markdown-mode` and `gfm-mode`, in Evil normal and visual
+states. `C-c C-c p` does the same as `SPC m p`. The built-in
+`markdown-live-preview-mode` (`SPC m l`) is not bound here because `SPC m l`
+already lists bookmarks.
 
 ### Code, refactor and diagnostics
 
