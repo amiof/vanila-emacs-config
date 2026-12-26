@@ -174,6 +174,7 @@
     "g r" 'vc-revert
     "g f" 'my/ediff-changed-files
     "g t" 'my/git-changes-toggle
+    "g m" 'my/git-history-toggle
     "g e" 'my/ediff-with-git-rev
     "g h" 'magit-log-buffer-file 
     )

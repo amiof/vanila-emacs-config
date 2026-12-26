@@ -1,4 +1,4 @@
-;;; git-panel-tools.el --- File history and undo graph -*- lexical-binding: t; -*-
+;;; git-panel-tools.el --- File history sidebar -*- lexical-binding: t; -*-
 
 (use-package git-timemachine
   :ensure (:host github :repo "emacsmirror/git-timemachine" :branch "master")
@@ -6,7 +6,7 @@
 
 (defvar-local my-git-tree--preview nil)
 (defvar-local my-git-tree--source nil)
-(defvar-local my-git-tree--saved-point nil)
+
 
 (defun my-git-tree--show-revision (revision)
   "Display REVISION with syntax highlighting in the preview buffer."
@@ -27,21 +27,20 @@
       (unless (eq revision git-timemachine-revision)
         (my-git-tree--show-revision revision)))))
 
+(defun my-git-history-cleanup ()
+  "Restore the editor when the history buffer is killed."
+  (when (buffer-live-p my-git-tree--preview)
+    (when-let* ((editor (get-buffer-window my-git-tree--preview))
+                ((buffer-live-p my-git-tree--source)))
+      (set-window-buffer editor my-git-tree--source))
+    (kill-buffer my-git-tree--preview)))
+
 (defun my-git-tree-history-exit ()
-  "Restore the changes panel and original editor buffer."
+  "Close file history and return to the editor."
   (interactive)
-  (when my-git-tree--preview
-    (remove-hook 'post-command-hook #'my-git-tree--preview-row t)
-    (let ((editor (get-buffer-window my-git-tree--preview)))
-      (when (and (window-live-p editor)
-                 (eq (window-buffer editor) my-git-tree--preview)
-                 (buffer-live-p my-git-tree--source))
-        (set-window-buffer editor my-git-tree--source)))
-    (when (buffer-live-p my-git-tree--preview)
-      (kill-buffer my-git-tree--preview))
-    (setq my-git-tree--preview nil my-git-tree--source nil)
-    (my-git-tree--render)
-    (goto-char (min (point-max) my-git-tree--saved-point))))
+  (let ((editor (my-git-tree--editor)))
+    (kill-buffer-and-window)
+    (select-window editor)))
 
 (defun my-git-tree-history-ediff ()
   "Compare the highlighted commit with the live editor buffer."
@@ -70,9 +69,12 @@
   (interactive)
   (let ((command (lookup-key my-git-tree-mode-map (this-command-keys-vector))))
     (my-git-tree-history-exit)
+    (if (my-git-tree--visible-window)
+        (my-git-tree-focus)
+      (my/git-changes-toggle))
     (call-interactively command)))
 
-(defvar-keymap my-git-history-map
+(defvar-keymap my-git-history-mode-map
   :parent special-mode-map
   "j" #'next-line
   "k" #'previous-line
@@ -81,13 +83,31 @@
   "<escape>" #'my-git-tree-history-exit
   "e" #'my-git-tree-history-ediff
   "o" #'my-git-history-tree-command
-  "i" #'my-git-tree-edit
-  "ه" #'my-git-tree-edit
+  "i" #'my-git-history-tree-command
+  "ه" #'my-git-history-tree-command
   "c" #'my-git-history-tree-command
   "p" #'my-git-history-tree-command
-  "g" #'my-git-tree-refresh
+  "g" #'my-git-history-tree-command
   "C-l" #'my-git-tree-focus-editor
+  "SPC g m" #'my/git-history-toggle
   "SPC g t" #'my/git-changes-toggle)
+
+(define-derived-mode my-git-history-mode special-mode "Git History"
+  "Browse revisions of one file."
+  (setq-local truncate-lines t cursor-type nil mode-line-format nil)
+  (add-hook 'kill-buffer-hook #'my-git-history-cleanup nil t)
+  (add-hook 'post-command-hook #'my-git-tree--preview-row nil t)
+  (hl-line-mode 1))
+
+(with-eval-after-load 'evil
+  (evil-set-initial-state 'my-git-history-mode 'emacs))
+
+(defun my/git-history-toggle ()
+  "Toggle file history on the right of the editor."
+  (interactive)
+  (if-let* ((window (get-buffer-window "*Git history*")))
+      (with-selected-window window (my-git-tree-history-exit))
+    (my-git-tree-history)))
 
 (defun my-git-tree-history ()
   "List commits for the file displayed in the editor."
@@ -115,21 +135,27 @@
                   revisions (git-timemachine--revisions))
             (unless revisions (user-error "No commits for this file"))
             (my-git-tree--show-revision (car revisions)))
-          (set-window-parameter nil 'my-git-editor editor)
-          (set-window-buffer editor preview)
-          (setq my-git-tree--source source my-git-tree--preview preview
-                my-git-tree--saved-point (point))
-          (erase-buffer)
-          (dolist (rev revisions)
-            (insert (propertize (format "%.8s %s\n" (car rev) (nth 5 rev))
-                                'revision rev 'help-echo (format "%s · %s" (nth 6 rev) (nth 4 rev)))))
-          (delete-char -1)
-          (goto-char (point-min))
-          (setq header-line-format (list " h/q:Back e:Diff · " (file-name-nondirectory file)))
-          (use-local-map my-git-history-map)
-          (add-hook 'post-command-hook #'my-git-tree--preview-row nil t))
-      (unless (eq preview my-git-tree--preview)
-        (kill-buffer preview)))))
+          (let ((panel (get-buffer-create "*Git history*")))
+            (with-current-buffer panel
+              (my-git-history-cleanup)
+              (my-git-history-mode)
+              (setq default-directory root)
+              (erase-buffer)
+              (dolist (rev revisions)
+                (insert (propertize (format "%.8s %s\n" (car rev) (nth 5 rev))
+                                    'revision rev 'help-echo (format "%s · %s" (nth 6 rev) (nth 4 rev)))))
+              (delete-char -1)
+              (goto-char (point-min))
+              (setq header-line-format (list " h/q:Close e:Diff · " (file-name-nondirectory file))))
+            (select-window
+             (display-buffer-in-side-window
+              panel '((side . right) (slot . 1) (window-width . 35)
+                      (window-parameters . ((no-other-window . t))))))
+            (set-window-parameter nil 'my-git-editor editor)
+            (set-window-buffer editor preview)
+            (setq my-git-tree--source source my-git-tree--preview preview
+                  preview nil)))
+      (when preview (kill-buffer preview)))))
 
 (provide 'git-panel-tools)
 ;;; git-panel-tools.el ends here

@@ -4,7 +4,6 @@
 (declare-function my-git-root "git-tools-config")
 (require 'git-tools-config)
 (require 'text-property-search)
-(require 'git-panel-tools)
 
 (defvar-local my-git-tree--groups nil)
 (defvar-local my-git-tree--folded nil)
@@ -67,7 +66,6 @@
 
 (defun my-git-tree--render ()
   "Redraw the grouped tree and restore the selected node."
-  (use-local-map my-git-tree-mode-map)
   (require 'nerd-icons nil t)
   (let ((inhibit-read-only t)
         (selected (get-text-property (line-beginning-position) 'git-node))
@@ -77,7 +75,7 @@
       (cl-incf total (length (cdr section)))
       (my-git-tree--section (car section) (cdr section)))
     (setq header-line-format
-          (list (format " Git · %d  h:History  " total) 'my-git-tree--revision))
+          (list (format " Git · %d  SPC g m:History  " total) 'my-git-tree--revision))
     (goto-char (point-min))
     (when selected
       (when-let* ((match (text-property-search-forward 'git-node selected t)))
@@ -93,7 +91,6 @@
 (defun my-git-tree-refresh ()
   "Read index, worktree and untracked paths independently."
   (interactive)
-  (my-git-tree-history-exit)
   (let ((base (unless (equal my-git-tree--revision "HEAD")
                 (list my-git-tree--revision))))
     (setq my-git-tree--groups
@@ -233,7 +230,6 @@
 (defun my-git-tree-edit ()
   "Focus the commit message box."
   (interactive)
-  (my-git-tree-history-exit)
   (select-window (or (and (buffer-live-p my-git-tree--draft)
                           (get-buffer-window my-git-tree--draft))
                      (my-git-tree--box)
@@ -281,7 +277,6 @@
 (defun my-git-tree-close ()
   "Hide the tree and draft together."
   (interactive)
-  (my-git-tree-history-exit)
   (when-let* ((win (and (buffer-live-p my-git-tree--draft)
                         (get-buffer-window my-git-tree--draft))))
     (delete-window win))
@@ -317,7 +312,6 @@
 
 (defvar-keymap my-git-tree-mode-map
   "<escape>" #'ignore
-  "h" #'my-git-tree-history
   "C-l" #'my-git-tree-focus-editor
   "RET" #'my-git-tree-open
   "TAB" #'my-git-tree-open
@@ -334,6 +328,7 @@
   "c" #'my-git-tree-commit
   "p" #'my-git-tree-push
   "q" #'my-git-tree-close
+  "SPC g m" #'my/git-history-toggle
   "SPC g t" #'my/git-changes-toggle)
 
 (define-derived-mode my-git-tree-mode special-mode "Git Changes"

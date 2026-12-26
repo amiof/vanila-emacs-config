@@ -26,6 +26,7 @@
 (require 'ui-config)
 (require 'git-tools-config)
 (require 'git-changes-tree)
+(require 'git-panel-tools)
 (require 'completion-config)
 (require 'snippet-config)
 (require 'modeline-config)
