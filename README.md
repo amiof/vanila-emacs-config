@@ -158,8 +158,9 @@ press `SPC` and wait. Highlights:
 | `SPC w h/j/k/l` / `SPC w u` | Window nav / undo window layout |
 | `SPC g t` | Open or close the Git changes panel |
 | In Git panel: `j/k`, `e`, `o`, `s`, `u` | Move through entries, diff against HEAD, visit file, stage, unstage |
-| In Git panel: `i`, `c`, `p`, `h`, `q` | Edit commit message, commit staged changes, push, view file history, close panel |
-| In file history: `j/k`, `e`, `h/q` | Select commit and preview it, compare selected commit in Ediff, return to Git panel |
+| In Git panel: `i`, `c`, `p`, `b`, `q` | Edit message, commit, push, browse branches, close |
+| `SPC g m` | Toggle file history on the right |
+| In file history: `j/k`, `e`, `h/q` | Preview revisions, compare with the editor, close history |
 | `SPC v v` | Open the current buffer's Vundo undo tree |
 | In Vundo: `h/l`, `j/k`, `RET`, `q` | Move backward/forward, choose undo branch, accept selected state, cancel |
 | `K` / `g D` / `g t` | LSP doc / find references / find type definition |
@@ -277,12 +278,13 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | Key | Action |
 |---|---|
 | `SPC g g` | Magit status |
-| `SPC g t` | Toggle the changes tree and commit message box |
 | `SPC g s` | Show commit hunk |
 | `SPC g l` | Revert hunk |
 | `SPC g r` | `vc-revert` |
 | `SPC g f` | Ediff changed files |
 | `SPC g e` | Ediff with a git revision |
+| `SPC g t` / `C-u SPC g t` | Toggle changes / open against a chosen revision |
+| `SPC g m` | Toggle file history independently of changes |
 | `SPC g h` | Magit log for the current file |
 | `]c` / `[c` | Next / previous diff-hl hunk (Normal state) |
 
@@ -294,7 +296,7 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | `o` | Open the file in the editor |
 | `e` / `RET` | Run Ediff, or fold a folder or section |
 | `s` / `u` | Stage the entire saved file / unstage it and keep edits |
-| `i` | Write a multiline commit message below the tree |
+| `i` / `ه` | Write a multiline commit message below the tree |
 | `Esc` or `C-c C-k` | Return to the tree, keeping the draft |
 | `c` | Commit all staged changes using the draft |
 | `C-c C-c` | Commit directly from the message box |
@@ -304,6 +306,38 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 A file with additional edits after staging appears in both **Stage** and
 **Changed**. Only its staged version is committed. Drafts survive refreshes
 and closing the panel within the same Emacs session.
+
+Use `b` to browse branches. In both views, `TAB`, `RET` or a click toggles
+folders and sections. `C-l` focuses the editor and `C-h` returns to the sidebar.
+
+#### Branches (`SPC g t` then `b`)
+
+The header shows the current branch. Recent, Local, Remote and Tags start
+collapsed. Recent and Local show the upstream, green outgoing counts (`↑`)
+and blue incoming counts (`↓`) as of the last fetch.
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Move down / up |
+| `S` | Switch to a Local or Recent branch |
+| `L` | Create and switch to a local branch tracking the selected Remote branch |
+| `m` | Merge the selected Local, Recent or Remote branch into the current branch |
+| `P` / `p` | Pull / push the current branch using Git configuration, regardless of the highlighted row |
+| `f` / `g` | Fetch all remotes and refresh / refresh local information only |
+| `b` / `Esc` | Return to changes with the draft preserved |
+| `q` | Close the sidebar |
+
+Merge and pull conflicts appear in the echo area. Resolve them before switching branches.
+
+#### File history (`SPC g m`)
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Preview the next / previous revision |
+| `e` | Compare the selected revision with the live buffer in Ediff |
+| `C-l` | Focus the editor |
+| `h`, `q`, `Esc` | Close history and restore the original buffer |
+| `o`, `i` / `ه`, `c`, `p`, `g` | Return to changes and run visit, edit message, commit, push or refresh |
 
 ### Projects
 

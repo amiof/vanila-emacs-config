@@ -5,6 +5,7 @@
 (require 'git-tools-config)
 (require 'text-property-search)
 
+(defvar-local my-git-tree--branch nil)
 (defvar-local my-git-tree--groups nil)
 (defvar-local my-git-tree--folded nil)
 (defvar-local my-git-tree--revision "HEAD")
@@ -14,7 +15,7 @@
   (let ((path (cdr (get-text-property (or position (point)) 'git-node)))
         (message-log-max nil))
     (when (and path (not (string-empty-p path)) (not (active-minibuffer-window)))
-      (message "%s" (expand-file-name path)))))
+      (message "%s" (if my-git-tree--branch path (expand-file-name path))))))
 
 (defun my-git-tree--hover (_window buffer position)
   "Show the path under the mouse in the echo area for BUFFER at POSITION."
@@ -23,16 +24,30 @@
       (my-git-tree--show-path position)))
   nil)
 
+(defvar-local my-git-tree--expanded-branches nil)
+
+(defun my-git-tree--closed-p (node)
+  "Branch nodes start closed and change nodes start open."
+  (if my-git-tree--branch
+      (not (member node my-git-tree--expanded-branches))
+    (member node my-git-tree--folded)))
+
 (defun my-git-tree--row (group path depth directory)
   "Insert PATH in GROUP at DEPTH, marking DIRECTORY rows as foldable."
   (let* ((label (file-name-nondirectory (directory-file-name path)))
-         (closed (and directory (member (cons group path) my-git-tree--folded)))
-         (icon (when (featurep 'nerd-icons)
-                 (if directory
-                     (nerd-icons-sucicon
-                      (if closed "nf-custom-folder_oct" "nf-custom-folder_open")
-                      :face 'font-lock-function-name-face)
-                   (nerd-icons-icon-for-file label)))))
+         (closed (and directory (my-git-tree--closed-p (cons group path))))
+         (icon (cond
+                ((and my-git-tree--branch (not directory))
+                 (if (featurep 'nerd-icons)
+                     (nerd-icons-octicon (if (equal group "Tags")
+                                             "nf-oct-tag" "nf-oct-git_branch"))
+                   (if (equal group "Tags") "◇" "⑂")))
+                ((not (featurep 'nerd-icons)) nil)
+                (directory
+                 (nerd-icons-sucicon
+                  (if closed "nf-custom-folder_oct" "nf-custom-folder_open")
+                  :face 'font-lock-function-name-face))
+                (t (nerd-icons-icon-for-file label)))))
     (insert (propertize
              (concat (make-string (* 2 depth) ?\s)
                      (cond ((not directory) "  ") (closed "▸ ") (t "▾ "))
@@ -40,14 +55,15 @@
                      (propertize (replace-regexp-in-string "[\n\r\t]" " " label)
                                  'face (if directory 'font-lock-function-name-face
                                          'default))
+                     (unless directory (get-text-property 0 'tracking path))
                      "\n")
              'git-node (cons group path) 'mouse-face 'highlight 'help-echo #'my-git-tree--hover))))
 
 (defun my-git-tree--section (group files)
   "Show GROUP and its FILES with independent folding."
   (let* ((node (cons group ""))
-         (closed (member node my-git-tree--folded))
-         (seen (make-hash-table :test #'equal)))
+         (closed (my-git-tree--closed-p node))
+         (previous ""))
     (insert (propertize (format "%s %s (%d)\n" (if closed "▸" "▾")
                                 group (length files))
                         'git-node node 'mouse-face 'highlight
@@ -56,13 +72,13 @@
       (let ((parts (split-string file "/")) (prefix "") (depth 1))
         (while (cdr parts)
           (setq prefix (concat prefix (pop parts) "/"))
-          (unless (gethash prefix seen)
-            (puthash prefix t seen)
+          (unless (string-prefix-p prefix previous)
             (my-git-tree--row group prefix depth t))
-          (when (member (cons group prefix) my-git-tree--folded)
+          (when (my-git-tree--closed-p (cons group prefix))
             (setq parts nil))
           (cl-incf depth))
-        (when parts (my-git-tree--row group file depth nil))))))
+        (when parts (my-git-tree--row group file depth nil))
+        (setq previous file)))))
 
 (defun my-git-tree--render ()
   "Redraw the grouped tree and restore the selected node."
@@ -75,7 +91,14 @@
       (cl-incf total (length (cdr section)))
       (my-git-tree--section (car section) (cdr section)))
     (setq header-line-format
-          (list (format " Git · %d  SPC g m:History  " total) 'my-git-tree--revision))
+          (if my-git-tree--branch
+              (list " Current · " 'my-git-tree--branch)
+            (list (format " Git · %d  b:Branches  " total) 'my-git-tree--revision))
+          mode-line-format (if my-git-tree--branch
+                               " m:Merge P:Pull p:Push f:Fetch"
+                             " s:+ u:- i:Msg c:Commit p:Push"))
+    (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
+    (setq truncate-lines (not my-git-tree--branch))
     (goto-char (point-min))
     (when selected
       (when-let* ((match (text-property-search-forward 'git-node selected t)))
@@ -100,6 +123,7 @@
                                       "--name-only" "-z" (append base '("--"))))
                 (cons "Untracked" (my-git-tree--paths "ls-files" "--others"
                                                       "--exclude-standard" "-z")))))
+  (setq my-git-tree--branch nil)
   (my-git-tree--render))
 
 (defun my-git-tree--visible-window ()
@@ -140,7 +164,7 @@
 
 (defvar-local my-git-tree--draft nil)
 (defvar-local my-git-tree--tree nil)
-(defvar-local my-git-tree--push nil)
+(defvar-local my-git-tree--process nil)
 
 (defun my-git-tree--file ()
   "Return the file at point, rejecting headings and directories."
@@ -256,23 +280,67 @@
       (my-git-tree-refresh)
       (message "%s" result))))
 
-(defun my-git-tree-push ()
-  "Push the current branch using Git's configured destination."
-  (interactive)
-  (when (process-live-p my-git-tree--push) (user-error "Push already running"))
-  (let ((log (get-buffer-create (format "*Git push: %s*" default-directory))))
+(defun my-git-tree--check-idle ()
+  (when (process-live-p my-git-tree--process)
+    (user-error "Wait for the running Git command to finish")))
+
+(defun my-git-tree--run (action &rest args)
+  "Run Git ACTION with ARGS and refresh the active sidebar view."
+  (my-git-tree--check-idle)
+  (let ((tree (current-buffer))
+        (log (get-buffer-create (format "*Git %s: %s*" action default-directory))))
     (with-current-buffer log (erase-buffer))
-    (setq my-git-tree--push
+    (setq my-git-tree--process
           (make-process
-           :name "git-push" :buffer log :command '("git" "push")
+           :name (concat "git-" action) :buffer log
+           :command (append (list "git" action) args)
            :connection-type 'pipe
-           :sentinel (lambda (proc _event)
-                       (when (memq (process-status proc) '(exit signal))
-                         (if (zerop (process-exit-status proc))
-                             (message "Git push succeeded")
-                           (when (buffer-live-p log) (display-buffer log))
-                           (message "Git push failed"))))))
-    (message "Pushing…")))
+           :sentinel
+           (lambda (proc _event)
+             (when (memq (process-status proc) '(exit signal))
+               (let ((ok (zerop (process-exit-status proc))))
+                 (unless ok
+                   (when (buffer-live-p log) (display-buffer log)))
+                 (when (buffer-live-p tree)
+                   (with-current-buffer tree
+                     (if my-git-tree--branch
+                         (my-git-tree--branches)
+                       (my-git-tree-refresh))))
+                 (if (and (not ok) (member action '("merge" "pull"))
+                          (buffer-live-p tree)
+                          (with-current-buffer tree
+                            (not (string-empty-p (my-git-tree--git "ls-files" "-u")))))
+                     (message "Git %s conflict: resolve the conflicting files" action)
+                   (message "Git %s %s" action (if ok "succeeded" "failed"))))))))
+    (message "Running git %s…" action)))
+
+(defun my-git-tree-push ()
+  "Push using Git's configured destination."
+  (interactive)
+  (my-git-tree--run "push"))
+
+(defun my-git-tree-pull ()
+  "Pull the current branch from its upstream."
+  (interactive)
+  (my-git-tree--run "pull" "--no-edit"))
+
+(defun my-git-tree-fetch ()
+  "Fetch all remotes."
+  (interactive)
+  (my-git-tree--run "fetch" "--all"))
+
+(defun my-git-tree-merge ()
+  "Merge the selected branch into the checked-out branch."
+  (interactive)
+  (pcase-let* ((`(,group . ,name) (get-text-property (line-beginning-position) 'git-node))
+               (prefix (pcase group
+                         ((or "Local" "Recent") "refs/heads/")
+                         ("Remote" "refs/remotes/"))))
+    (unless (and prefix (not (string-empty-p name)) (not (directory-name-p name)))
+      (user-error "Select a branch to merge"))
+    (when (string-empty-p (my-git-tree--git "branch" "--show-current"))
+      (user-error "Switch to a local branch first"))
+    (my-git-tree--run "merge" "--no-edit" "--" (concat prefix name))))
 
 (defun my-git-tree-close ()
   "Hide the tree and draft together."
@@ -291,10 +359,11 @@
     (cond
      ((null path) (message "No change here"))
      ((or (string-empty-p path) (directory-name-p path))
-      (if (member node my-git-tree--folded)
-          (setq my-git-tree--folded (delete node my-git-tree--folded))
-        (push node my-git-tree--folded))
+      (if my-git-tree--branch
+          (cl-callf cl-set-exclusive-or my-git-tree--expanded-branches (list node) :test #'equal)
+        (cl-callf cl-set-exclusive-or my-git-tree--folded (list node) :test #'equal))
       (my-git-tree--render))
+     (my-git-tree--branch (message "S: Local/Recent · L: Remote"))
      (t
       (let ((file (expand-file-name path))
             (layout (current-window-configuration))
@@ -310,7 +379,104 @@
   (mouse-set-point event)
   (my-git-tree-open))
 
+(defun my-git-tree--tracking (upstream track)
+  "Format UPSTREAM with outgoing and incoming counts from TRACK."
+  (unless (string-empty-p upstream)
+    (concat (when (string-match "ahead \\([0-9]+\\)" track)
+              (propertize (concat "  " (match-string 1 track) "↑")
+                          'face '(:foreground "#50c878")))
+            (when (string-match "behind \\([0-9]+\\)" track)
+              (propertize (concat "  " (match-string 1 track) "↓")
+                          'face '(:foreground "#559cff")))
+            (when (equal track "[gone]") "  gone")
+            "  " upstream)))
+
+(defun my-git-tree--branches ()
+  "Read local refs and the most recent checkout destinations."
+  (interactive)
+  (let* ((process-environment (cons "LC_ALL=C" process-environment))
+         (current (my-git-tree--git "branch" "--show-current"))
+         (refs (my-git-tree--git
+                "for-each-ref" "--sort=refname"
+                "--format=%(refname)%09%(symref)%09%(upstream:short)%09%(upstream:track)%09%(objectname)"
+                "refs/heads" "refs/remotes" "refs/tags"))
+         local remote tags recent)
+    (dolist (line (split-string refs "\n" t))
+      (pcase-let ((`(,ref ,sym ,up ,track . ,_) (split-string line "\t")))
+        (when (string-empty-p sym)
+          (cond
+           ((string-prefix-p "refs/heads/" ref)
+            (push (propertize (substring ref 11) 'tracking
+                              (my-git-tree--tracking up track)) local))
+           ((string-prefix-p "refs/remotes/" ref) (push (substring ref 13) remote))
+           ((string-prefix-p "refs/tags/" ref) (push (substring ref 10) tags))))))
+    (when local
+      (dolist (entry (split-string
+                      (my-git-tree--git "reflog" "show" "-100" "--format=%gs" "HEAD")
+                      "\n" t))
+        (when (string-match "^checkout: moving from .+ to \\(.+\\)$" entry)
+          (let ((name (car (member (match-string 1 entry) local))))
+            (when (and name (< (length recent) 10)
+                       (not (equal name current)) (not (member name recent)))
+              (push name recent))))))
+    (setq my-git-tree--branch
+          (if (string-empty-p current)
+              (concat "Detached " (my-git-tree--git "rev-parse" "--short" "HEAD"))
+            current)
+          my-git-tree--groups
+          (list (cons "Recent" (nreverse recent)) (cons "Local" (nreverse local))
+                (cons "Remote" (nreverse remote)) (cons "Tags" (nreverse tags))))
+    (my-git-tree--render)))
+
+(defun my-git-tree-switch (&optional remote)
+  "Switch locally with S or create a remote tracking branch with L."
+  (interactive (list (eq last-command-event ?L)))
+  (my-git-tree--check-idle)
+  (pcase-let* ((`(,group . ,name) (get-text-property (line-beginning-position) 'git-node)))
+    (when (or (null name) (string-empty-p name) (directory-name-p name))
+      (user-error "Select a branch"))
+    (if remote
+        (progn
+          (unless (equal group "Remote") (user-error "Select a remote branch"))
+          (my-git-tree--git "switch" "--track" "--" (concat "refs/remotes/" name)))
+      (unless (member group '("Local" "Recent")) (user-error "Select a local branch"))
+      (my-git-tree--git "switch" "--no-guess" "--" name))
+    (my-git-tree--branches)))
+
+(defvar-keymap my-git-branches-map
+  :parent special-mode-map
+  "b" #'my-git-tree-toggle-branches
+  "S" #'my-git-tree-switch
+  "L" #'my-git-tree-switch
+  "m" #'my-git-tree-merge
+  "P" #'my-git-tree-pull
+  "p" #'my-git-tree-push
+  "f" #'my-git-tree-fetch
+  "g" #'my-git-tree--branches
+  "j" #'next-line
+  "k" #'previous-line
+  "RET" #'my-git-tree-open
+  "TAB" #'my-git-tree-open
+  "<mouse-1>" #'my-git-tree-click
+  "C-l" #'my-git-tree-focus-editor
+  "q" #'my-git-tree-close
+  "<escape>" #'my-git-tree-toggle-branches
+  "SPC g m" #'my/git-history-toggle
+  "SPC g t" #'my/git-changes-toggle)
+
+(defun my-git-tree-toggle-branches ()
+  "Toggle the branch browser without discarding the commit draft."
+  (interactive)
+  (if my-git-tree--branch
+      (progn (my-git-tree-refresh) (my-git-tree--box))
+    (setq my-git-tree--expanded-branches nil)
+    (my-git-tree--branches)
+    (when-let* ((window (and (buffer-live-p my-git-tree--draft)
+                             (get-buffer-window my-git-tree--draft))))
+      (delete-window window))))
+
 (defvar-keymap my-git-tree-mode-map
+  "b" #'my-git-tree-toggle-branches
   "<escape>" #'ignore
   "C-l" #'my-git-tree-focus-editor
   "RET" #'my-git-tree-open
