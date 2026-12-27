@@ -579,10 +579,26 @@
       (my-git-tree--git "branch" "--" name (concat "refs/remotes/" base))
       (my-git-tree--branches))))
 
+(defun my-git-tree-delete-branch ()
+  "Delete the selected local branch after confirmation."
+  (interactive)
+  (my-git-tree--check-idle)
+  (pcase-let ((`(,group . ,name) (get-text-property (line-beginning-position) 'git-node))
+              (use-short-answers nil))
+    (unless (and (member group '("Local" "Recent")) name
+                 (not (string-empty-p name)) (not (directory-name-p name)))
+      (user-error "Select a local branch"))
+    (when (equal name (my-git-tree--git "branch" "--show-current"))
+      (user-error "Cannot delete the current branch"))
+    (when (yes-or-no-p (format "Delete local branch %s? " name))
+      (my-git-tree--git "branch" "-d" "--" name)
+      (my-git-tree--branches))))
+
 (defvar-keymap my-git-branches-map
   :parent special-mode-map
   "b" #'my-git-tree-toggle-branches
   "a" #'my-git-tree-create-branch
+  "d" #'my-git-tree-delete-branch
   "S" #'my-git-tree-switch
   "L" #'my-git-tree-switch
   "m" #'my-git-tree-merge
