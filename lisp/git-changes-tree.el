@@ -566,9 +566,23 @@
       (my-git-tree--git "switch" "--no-guess" "--" name))
     (my-git-tree--branches)))
 
+(defun my-git-tree-create-branch ()
+  "Create a local branch from a selected remote branch."
+  (interactive)
+  (my-git-tree--check-idle)
+  (let ((name (read-string "New branch name: "))
+        (remotes (cdr (assoc "Remote" my-git-tree--groups))))
+    (when (string-empty-p name) (user-error "Enter a branch name"))
+    (unless remotes (user-error "No remote branches available"))
+    (let ((base (completing-read "Remote branch: " remotes nil t)))
+      (unless (member base remotes) (user-error "Select a remote branch"))
+      (my-git-tree--git "branch" "--" name (concat "refs/remotes/" base))
+      (my-git-tree--branches))))
+
 (defvar-keymap my-git-branches-map
   :parent special-mode-map
   "b" #'my-git-tree-toggle-branches
+  "a" #'my-git-tree-create-branch
   "S" #'my-git-tree-switch
   "L" #'my-git-tree-switch
   "m" #'my-git-tree-merge
