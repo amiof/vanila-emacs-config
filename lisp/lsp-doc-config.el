@@ -73,7 +73,7 @@
 
 (defun my/lsp-ui-doc--hide-descendants (&rest _)
   "Delete nested documents when the main document is hidden."
-  (when-let ((frame (lsp-ui-doc--get-frame)))
+  (when-let* ((frame (lsp-ui-doc--get-frame)))
     ;; A mouse or window change can hide the hover without running q.
     (when (and (eq window-system 'pgtk)
                (eq (frame-focus) frame))
@@ -177,7 +177,7 @@ focus to that parent doc frame instead of the source buffer."
          symbol
          (replace-regexp-in-string " " " "
                                    (replace-regexp-in-string "\r" "" contents))))
-      (when-let ((frame (lsp-ui-doc--get-frame)))
+      (when-let* ((frame (lsp-ui-doc--get-frame)))
         (set-frame-parameter frame 'my/lsp-ui-doc-parent doc-frame)
         (with-current-buffer (window-buffer (frame-root-window frame))
           (setq-local my/lsp-ui-doc--origin-uri uri))
