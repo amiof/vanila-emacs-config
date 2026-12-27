@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 
 ;; Make the lang directory loadable (language-specific files)
 ; (add-to-list 'load-path (expand-file-name "lang" user-emacs-directory))

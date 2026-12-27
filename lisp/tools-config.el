@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;; tools-config.el
 
 (use-package transient)

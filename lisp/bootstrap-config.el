@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;; bootstrap.el
 
 (defvar elpaca-installer-version 0.12)

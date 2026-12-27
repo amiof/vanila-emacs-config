@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;; ui.el
 
 ;; (set-face-attribute 'default nil

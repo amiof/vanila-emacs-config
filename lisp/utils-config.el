@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;;
 (defvar my/transparency-enabled nil)  ;; nil یعنی در شروع OFF است
 (setq my/default-transparency 90)

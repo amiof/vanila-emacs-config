@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;; git ediff config for show diff current with HEAD
 (defvar my-ediff-head-temp-buffer nil
   "Temporary buffer used by `my/ediff-with-git-rev'.")

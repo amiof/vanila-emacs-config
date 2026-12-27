@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;; keybindings-config.el
 
 (use-package which-key

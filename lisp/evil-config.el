@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;; evil.el
 
 (use-package evil

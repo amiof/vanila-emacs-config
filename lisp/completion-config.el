@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;;; completion-config.el
 
 ;; Vertico - minibuffer completion UI

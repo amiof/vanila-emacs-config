@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 (use-package perspective
   :ensure (:host github :repo "nex3/perspective-el")
   :demand t

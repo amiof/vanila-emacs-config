@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 (use-package yasnippet
   :ensure t
   :hook (lsp-mode . yas-minor-mode))

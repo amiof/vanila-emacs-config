@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: nil; -*-
 ;; جلوگیری از لود شدن package قبل از Elpaca
 (setq package-enable-at-startup nil)
 
