@@ -319,15 +319,43 @@
                    (message "Git %s %s" action (if ok "succeeded" "failed"))))))))
     (message "Running git %s…" action)))
 
+(defun my-git-tree--sync-branch (push)
+  "Push the selected branch to its upstream, or pull when PUSH is nil."
+  (pcase-let ((`(,group . ,name) (get-text-property (line-beginning-position) 'git-node)))
+    (unless (and (member group '("Local" "Recent"))
+                 (not (string-empty-p name)) (not (directory-name-p name)))
+      (user-error "Select a Local or Recent branch"))
+    (let* ((ref (concat "refs/heads/" name))
+           (fields (split-string
+                    (my-git-tree--git "for-each-ref"
+                     "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)"
+                     "--" ref) "\t"))
+           (remote (nth 1 fields))
+           (upstream (nth 2 fields)))
+      (unless (and (= (length fields) 3) (equal ref (car fields))
+                   (not (string-empty-p remote)) (not (equal remote "."))
+                   (string-prefix-p "refs/heads/" upstream))
+        (user-error "No remote upstream configured for %s" name))
+      (cond
+       (push
+        (my-git-tree--run "push" "--no-follow-tags" "--" remote
+                          (concat ref ":" upstream)))
+       ((equal name (my-git-tree--git "branch" "--show-current"))
+        (my-git-tree--run "pull" "--no-edit" "--no-tags" "--" remote upstream))
+       ;; Git refuses non-fast-forwards and branches checked out in another worktree.
+       (t (my-git-tree--run "fetch" "--no-tags" "--no-prune" "--" remote
+                            (concat upstream ":" ref)))))))
+
 (defun my-git-tree-push ()
-  "Push using Git's configured destination."
+  "Push the selected branch in the browser or use Git defaults in Changes."
   (interactive)
-  (my-git-tree--run "push"))
+  (if my-git-tree--branch (my-git-tree--sync-branch t)
+    (my-git-tree--run "push")))
 
 (defun my-git-tree-pull ()
-  "Pull the current branch from its upstream."
+  "Update the selected local branch from its upstream."
   (interactive)
-  (my-git-tree--run "pull" "--no-edit"))
+  (my-git-tree--sync-branch nil))
 
 (defun my-git-tree-fetch ()
   "Fetch all remotes."
@@ -343,9 +371,14 @@
                          ("Remote" "refs/remotes/"))))
     (unless (and prefix (not (string-empty-p name)) (not (directory-name-p name)))
       (user-error "Select a branch to merge"))
-    (when (string-empty-p (my-git-tree--git "branch" "--show-current"))
-      (user-error "Switch to a local branch first"))
-    (my-git-tree--run "merge" "--no-edit" "--" (concat prefix name))))
+    (let ((current (my-git-tree--git "branch" "--show-current"))
+          (use-short-answers nil))
+      (when (string-empty-p current)
+        (user-error "Switch to a local branch first"))
+      (when (yes-or-no-p (format "Merge %s (%s) into %s? " name group current))
+        (unless (equal current (my-git-tree--git "branch" "--show-current"))
+          (user-error "Current branch changed. Refresh and retry"))
+        (my-git-tree--run "merge" "--no-edit" "--" (concat prefix name))))))
 
 (defun my-git-tree-close ()
   "Hide the tree and draft together."
