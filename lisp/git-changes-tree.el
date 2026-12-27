@@ -34,7 +34,7 @@
 
 (defun my-git-tree--row (group path depth directory)
   "Insert PATH in GROUP at DEPTH, marking DIRECTORY rows as foldable."
-  (let* ((label (if (equal group "Recent") path
+  (let* ((label (if (or (consp group) (equal group "Recent")) path
                   (file-name-nondirectory (directory-file-name path))))
          (current (and (equal group "Recent") (equal path my-git-tree--branch)))
          (closed (and directory (my-git-tree--closed-p (cons group path))))
@@ -72,18 +72,20 @@
                                 group (length files))
                         'git-node node 'mouse-face 'highlight
                         'face (if (equal group "Changed") 'warning 'success)))
-    (dolist (file (unless closed files))
-      (let ((parts (if (equal group "Recent") (list file) (split-string file "/")))
-            (prefix "") (depth 1))
-        (while (cdr parts)
-          (setq prefix (concat prefix (pop parts) "/"))
-          (unless (string-prefix-p prefix previous)
-            (my-git-tree--row group prefix depth t))
-          (when (my-git-tree--closed-p (cons group prefix))
-            (setq parts nil))
-          (cl-incf depth))
-        (when parts (my-git-tree--row group file depth nil))
-        (setq previous file)))))
+    (if (equal group "Stash")
+        (unless closed (mapc #'my-git-tree--stash-row files))
+      (dolist (file (unless closed files))
+        (let ((parts (if (equal group "Recent") (list file) (split-string file "/")))
+              (prefix "") (depth 1))
+          (while (cdr parts)
+            (setq prefix (concat prefix (pop parts) "/"))
+            (unless (string-prefix-p prefix previous)
+              (my-git-tree--row group prefix depth t))
+            (when (my-git-tree--closed-p (cons group prefix))
+              (setq parts nil))
+            (cl-incf depth))
+          (when parts (my-git-tree--row group file depth nil))
+          (setq previous file))))))
 
 (defun my-git-tree--render ()
   "Redraw the grouped tree and restore the selected node."
@@ -93,7 +95,7 @@
         (total 0))
     (erase-buffer)
     (dolist (section my-git-tree--groups)
-      (cl-incf total (length (cdr section)))
+      (unless (equal (car section) "Stash") (cl-incf total (length (cdr section))))
       (my-git-tree--section (car section) (cdr section)))
     (setq header-line-format
           (if my-git-tree--branch
@@ -101,7 +103,7 @@
             (list (format " Git · %d  b:Branches  " total) 'my-git-tree--revision))
           mode-line-format (if my-git-tree--branch
                                " m:Merge r:Undo P:Pull p:Push f:Fetch"
-                             " s:+ u:- i:Msg c:Commit p:Push"))
+                             " s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
     (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
     (setq truncate-lines (not my-git-tree--branch))
     (goto-char (point-min))
@@ -127,7 +129,11 @@
                 (cons "Changed" (apply #'my-git-tree--paths "diff" "--no-renames"
                                       "--name-only" "-z" (append base '("--"))))
                 (cons "Untracked" (my-git-tree--paths "ls-files" "--others"
-                                                      "--exclude-standard" "-z")))))
+                                                      "--exclude-standard" "-z"))
+                (cons "Stash"
+                      (mapcar (lambda (line) (split-string line "\t"))
+                              (split-string (my-git-tree--git "stash" "list" "--format=%gd%x09%H%x09%gs")
+                                            "\n" t))))))
   (setq my-git-tree--branch nil)
   (my-git-tree--render))
 
@@ -173,6 +179,8 @@
 
 (defun my-git-tree--file ()
   "Return the file at point, rejecting headings and directories."
+  (let ((group (car (get-text-property (line-beginning-position) 'git-node))))
+    (when (or (consp group) (equal group "Stash")) (user-error "Select a worktree file")))
   (let ((path (cdr (get-text-property (line-beginning-position) 'git-node))))
     (unless (and path (not (string-empty-p path)) (not (directory-name-p path)))
       (user-error "Select a file"))
@@ -472,6 +480,102 @@
     (delete-window win))
   (delete-window (get-buffer-window (current-buffer))))
 
+(defvar-local my-git-tree--expanded-stash nil)
+
+(defun my-git-tree--stash-row (entry)
+  (pcase-let* ((`(,ref ,oid ,subject) entry)
+               (open (equal oid my-git-tree--expanded-stash)))
+    (insert (propertize (format "  %s %s %s\n" (if open "▾" "▸") ref subject)
+                        'git-node (cons "Stash" ref) 'stash-id oid
+                        'mouse-face 'highlight))
+    (when open
+      (dolist (path (my-git-tree--paths "stash" "show" "--include-untracked"
+                                       "--no-renames" "--name-only" "-z" oid))
+        (my-git-tree--row (cons 'stash oid) path 2 nil)))))
+
+(defun my-git-tree-stash ()
+  "Stash tracked and untracked changes using the commit draft."
+  (interactive)
+  (my-git-tree--check-idle)
+  (when (let ((use-short-answers nil))
+          (yes-or-no-p "Stash all changes, including untracked files? "))
+    (let* ((draft (when (buffer-live-p my-git-tree--draft)
+                    (with-current-buffer my-git-tree--draft
+                      (string-trim (buffer-substring-no-properties (point-min) (point-max))))))
+           (before (my-git-tree--git "stash" "list" "-1" "--format=%H"))
+           (result (unwind-protect
+                       ;; Git clean inside stash push needs its own pathspec syntax.
+                       (apply #'my-git-tree--git "--no-literal-pathspecs" "stash" "push" "--include-untracked"
+                              (when (and draft (not (string-empty-p draft))) (list "-m" draft)))
+                     (my-git-tree-refresh))))
+      (unless (equal before (my-git-tree--git "stash" "list" "-1" "--format=%H"))
+        (when draft
+          (with-current-buffer my-git-tree--draft
+            (erase-buffer)
+            (set-buffer-modified-p nil))))
+      (message "%s" result))))
+
+(defun my-git-tree-drop ()
+  "Delete the selected stash after confirmation."
+  (interactive)
+  (my-git-tree-pop t))
+
+(defun my-git-tree-pop (&optional drop)
+  "Confirm and pop the selected stash, or discard it when DROP is set."
+  (interactive)
+  (my-git-tree--check-idle)
+  (let* ((pos (line-beginning-position))
+         (oid (get-text-property pos 'stash-id))
+         (ref (cdr (get-text-property pos 'git-node)))
+         (branch (unless drop (my-git-tree--git "branch" "--show-current")))
+         (use-short-answers nil))
+    (unless oid (user-error "Select a stash"))
+    (when (and branch (string-empty-p branch)) (user-error "Switch to a branch first"))
+    (when (yes-or-no-p
+           (if drop
+               (format "Delete %s without applying it? " (buffer-substring-no-properties pos (line-end-position)))
+             (format "Apply %s to %s and drop it on success? " ref branch)))
+      (unwind-protect
+          (progn
+            (unless (and (or drop (equal branch (my-git-tree--git "branch" "--show-current")))
+                         (equal oid (my-git-tree--git "rev-parse" "--verify" ref)))
+              (user-error "Branch or stash changed. Select again"))
+            (message "%s" (my-git-tree--git "stash" (if drop "drop" "pop") ref)))
+        (my-git-tree-refresh)))))
+
+(defun my-git-tree--stash-content (rev path)
+  (when (not (string-empty-p (my-git-tree--git "ls-tree" "-z" rev "--" path)))
+    (with-temp-buffer
+      (unless (zerop (process-file "git" nil t nil "cat-file" "blob" (concat rev ":" path)))
+        (user-error "Cannot read %s at %s" path rev))
+      (buffer-string))))
+
+(defun my-git-tree--stash-ediff (oid path)
+  (let* ((layout (current-window-configuration))
+         (base (my-git-tree--stash-content (concat oid "^1") path))
+         (saved (or (my-git-tree--stash-content oid path)
+                    (and (not base) (my-git-tree--stash-content (concat oid "^3") path))))
+         (left (generate-new-buffer (concat "*Base " path "*")))
+         (right (generate-new-buffer (concat "*Stash " path "*"))))
+    (dolist (buf (list left right))
+      (with-current-buffer buf
+        (insert (or (if (eq buf left) base saved) ""))
+        (let ((buffer-file-name (expand-file-name path))
+              (enable-local-variables nil))
+          (set-auto-mode))
+        (font-lock-ensure)
+        (set-buffer-modified-p nil)
+        (setq buffer-read-only t)))
+    (select-window (my-git-tree--editor))
+    (ediff-buffers
+     left right
+     (list (lambda ()
+             (add-hook 'ediff-after-quit-hook-internal
+                       (lambda ()
+                         (kill-buffer left)
+                         (kill-buffer right)
+                         (set-window-configuration layout)) nil t))))))
+
 (defun my-git-tree-open ()
   "Toggle a section or directory, or start Ediff for a file."
   (interactive)
@@ -485,6 +589,11 @@
           (cl-callf cl-set-exclusive-or my-git-tree--expanded-branches (list node) :test #'equal)
         (cl-callf cl-set-exclusive-or my-git-tree--folded (list node) :test #'equal))
       (my-git-tree--render))
+     ((equal (car node) "Stash")
+      (let ((oid (get-text-property (line-beginning-position) 'stash-id)))
+        (setq my-git-tree--expanded-stash (unless (equal oid my-git-tree--expanded-stash) oid))
+        (my-git-tree--render)))
+     ((consp (car node)) (my-git-tree--stash-ediff (cdar node) path))
      (my-git-tree--branch (message "S: Local/Recent · L: Remote"))
      (t
       (let ((file (expand-file-name path))
@@ -641,6 +750,9 @@
   "g" #'my-git-tree-refresh
   "o" #'my-git-tree-visit
   "e" #'my-git-tree-open
+  "S" #'my-git-tree-stash
+  "w" #'my-git-tree-pop
+  "d" #'my-git-tree-drop
   "s" #'my-git-tree-stage
   "u" #'my-git-tree-unstage
   "i" #'my-git-tree-edit
@@ -667,7 +779,7 @@
   "Review, stage, commit and push Git changes."
   (setq-local truncate-lines t)
   (setq-local cursor-type nil
-              mode-line-format " s:+ u:- i:Msg c:Commit p:Push")
+              mode-line-format " s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
   (hl-line-mode 1)
   (add-hook 'post-command-hook #'my-git-tree--highlight-branch 90 t))
