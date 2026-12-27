@@ -108,6 +108,31 @@
 ;; (global-set-key (kbd "C-x b") #'my/switch-to-real-buffer)
 
 
+(defvar-keymap my/window-resize-map
+  "h" #'my/resize-window
+  "j" #'my/resize-window
+  "k" #'my/resize-window
+  "l" #'my/resize-window
+  "<escape>" #'ignore
+  "RET" #'ignore)
+
+(defun my/resize-window ()
+  "Resize the selected window repeatedly with h/j/k/l."
+  (interactive)
+  (let* ((win (selected-window))
+         (horizontal (memq last-command-event '(?h ?l)))
+         (step (pcase last-command-event (?h -3) (?l 3) (?j 1) (?k -1) (_ 0)))
+         ;; Relax the selected sidebar's size lock only for this resize.
+         (delta (window-resizable win step horizontal win)))
+    (unless (zerop delta)
+      (window-resize win delta horizontal win))
+    (message "Resize %dx%d | h/l width, j/k height | Esc to finish"
+             (window-total-width win) (window-total-height win)))
+  ;; Only a resize key reactivates the map for the next keystroke.
+  (set-transient-map my/window-resize-map))
+
+(global-set-key (kbd "C-c w") #'my/resize-window)
+
 (use-package general
   :demand t
   :config
@@ -139,6 +164,13 @@
    :states '(normal insert visual motion)
    :keymaps 'override
    "C-SPC" #'completion-at-point)
+
+  (general-define-key
+   :keymaps 'override
+   "C-w h" #'my/resize-window
+   "C-w j" #'my/resize-window
+   "C-w k" #'my/resize-window
+   "C-w l" #'my/resize-window)
 
   (my-leader-def
     "SPC" 'consult-buffer

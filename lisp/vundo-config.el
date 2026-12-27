@@ -22,7 +22,8 @@
         (goto-char (point-min))))
     (select-window
      (display-buffer-in-side-window
-      info '((side . bottom) (slot . 1) (window-height . 5))))))
+      info '((side . bottom) (slot . 1) (window-height . 5))))
+    (when (bound-and-true-p evil-local-mode) (evil-emacs-state))))
 
 (defun my-vundo ()
   "Browse local edits in the current buffer."
@@ -34,7 +35,9 @@
    (t
     (vundo)
     ;; Keep Vundo's own map active even with Evil Collection.
-    (when (bound-and-true-p evil-local-mode) (evil-emacs-state))
+    (when (bound-and-true-p evil-local-mode)
+      (evil-local-set-key 'normal "q" #'vundo-quit)
+      (evil-emacs-state))
     (setq-local header-line-format
                 " Undo · h/l: back/forward · j/k: branch · RET: accept · q: cancel")
     (let ((height (min 10 (max 6 (1+ (count-lines (point-min) (point-max)))))))

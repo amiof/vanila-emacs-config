@@ -162,7 +162,8 @@ press `SPC` and wait. Highlights:
 | `SPC g m` | Toggle file history on the right |
 | In file history: `j/k`, `e`, `h/q` | Preview revisions, compare with the editor, close history |
 | `SPC v v` | Open the current buffer's Vundo undo tree |
-| In Vundo: `h/l`, `j/k`, `RET`, `q` | Move backward/forward, choose undo branch, accept selected state, cancel |
+| In Vundo: `h/l`, `j/k`, `RET`, `q` | Move backward/forward, choose undo branch, accept selected state, cancel and close Vundo |
+| Undo info popup: `q` | Close the popup when the buffer is read-only or has no undo history |
 | `K` / `g D` / `g t` | LSP doc / find references / find type definition |
 | `f` / `t` | Avy jump to char / line |
 | `m` / `M` | Next / previous file buffer in the current workspace |
@@ -486,6 +487,7 @@ to see the absolute path in the echo area. Error and warning icons mark individu
 | `f` / `t` | Avy jump to char / line |
 | `\|` | Split window right (Normal state) |
 | `J` / `C-h` / `C-j` / `C-k` / `C-l` | Other window / window nav (Normal state) |
+| `C-w h/j/k/l` or `C-c w` (global) | Start resizing the selected window in any buffer, including Treemacs and Git panels. Then press `h/l` to shrink/enlarge width or `j/k` to enlarge/shrink height. Repeat keys to continue; `Esc` or `Enter` exits resize mode. `C-w` works in all Evil states and Emacs state. |
 | `]t` / `[t` | Next / previous TODO tag (Normal state) |
 | `M-j` / `M-k` | Move line/selection down / up |
 | `jk` | Escape to normal mode |

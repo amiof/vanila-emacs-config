@@ -34,7 +34,9 @@
 
 (defun my-git-tree--row (group path depth directory)
   "Insert PATH in GROUP at DEPTH, marking DIRECTORY rows as foldable."
-  (let* ((label (file-name-nondirectory (directory-file-name path)))
+  (let* ((label (if (equal group "Recent") path
+                  (file-name-nondirectory (directory-file-name path))))
+         (current (and (equal group "Recent") (equal path my-git-tree--branch)))
          (closed (and directory (my-git-tree--closed-p (cons group path))))
          (icon (cond
                 ((and my-git-tree--branch (not directory))
@@ -52,9 +54,11 @@
              (concat (make-string (* 2 depth) ?\s)
                      (cond ((not directory) "  ") (closed "▸ ") (t "▾ "))
                      (when icon (concat icon " "))
-                     (propertize (replace-regexp-in-string "[\n\r\t]" " " label)
-                                 'face (if directory 'font-lock-function-name-face
-                                         'default))
+                     (propertize (concat (replace-regexp-in-string "[\n\r\t]" " " label)
+                                         (when current " (current)"))
+                                 'face (cond (current '(:foreground "#559cff" :weight bold))
+                                             (directory 'font-lock-function-name-face)
+                                             (t 'default)))
                      (unless directory (get-text-property 0 'tracking path))
                      "\n")
              'git-node (cons group path) 'mouse-face 'highlight 'help-echo #'my-git-tree--hover))))
@@ -69,7 +73,8 @@
                         'git-node node 'mouse-face 'highlight
                         'face (if (equal group "Changed") 'warning 'success)))
     (dolist (file (unless closed files))
-      (let ((parts (split-string file "/")) (prefix "") (depth 1))
+      (let ((parts (if (equal group "Recent") (list file) (split-string file "/")))
+            (prefix "") (depth 1))
         (while (cdr parts)
           (setq prefix (concat prefix (pop parts) "/"))
           (unless (string-prefix-p prefix previous)
@@ -410,14 +415,15 @@
                               (my-git-tree--tracking up track)) local))
            ((string-prefix-p "refs/remotes/" ref) (push (substring ref 13) remote))
            ((string-prefix-p "refs/tags/" ref) (push (substring ref 10) tags))))))
+    (when-let* ((name (car (member current local))))
+      (push name recent))
     (when local
       (dolist (entry (split-string
                       (my-git-tree--git "reflog" "show" "-100" "--format=%gs" "HEAD")
                       "\n" t))
         (when (string-match "^checkout: moving from .+ to \\(.+\\)$" entry)
           (let ((name (car (member (match-string 1 entry) local))))
-            (when (and name (< (length recent) 10)
-                       (not (equal name current)) (not (member name recent)))
+            (when (and name (< (length recent) 10) (not (member name recent)))
               (push name recent))))))
     (setq my-git-tree--branch
           (if (string-empty-p current)
@@ -497,13 +503,26 @@
   "SPC g m" #'my/git-history-toggle
   "SPC g t" #'my/git-changes-toggle)
 
+(defun my-git-tree--highlight-branch ()
+  "Tint the branch under point while keeping the current branch blue."
+  (when (overlayp hl-line-overlay)
+    (pcase-let ((`(,group . ,path) (get-text-property (line-beginning-position) 'git-node)))
+      (overlay-put hl-line-overlay 'face
+                   (if (and (member group '("Recent" "Local" "Remote"))
+                            (not (string-empty-p path))
+                            (not (string-suffix-p "/" path))
+                            (not (and (equal group "Recent") (equal path my-git-tree--branch))))
+                       '(:inherit hl-line :foreground "#fabd2f" :weight bold)
+                     hl-line-face)))))
+
 (define-derived-mode my-git-tree-mode special-mode "Git Changes"
   "Review, stage, commit and push Git changes."
   (setq-local truncate-lines t)
   (setq-local cursor-type nil
               mode-line-format " s:+ u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
-  (hl-line-mode 1))
+  (hl-line-mode 1)
+  (add-hook 'post-command-hook #'my-git-tree--highlight-branch 90 t))
 
 (with-eval-after-load 'evil
   (evil-set-initial-state 'my-git-message-mode 'emacs)
