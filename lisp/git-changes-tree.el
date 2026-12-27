@@ -493,12 +493,43 @@
                                        "--no-renames" "--name-only" "-z" oid))
         (my-git-tree--row (cons 'stash oid) path 2 nil)))))
 
+(defun my-git-tree--unsaved-files ()
+  "Find modified file buffers that belong to this worktree."
+  (let ((root (file-truename default-directory)))
+    (cl-loop for buf in (buffer-list)
+             for file = (buffer-file-name buf)
+             when (and file (buffer-modified-p buf)
+                       (equal (file-remote-p file) (file-remote-p root))
+                       (file-in-directory-p file root)
+                       (when-let* ((owner (locate-dominating-file file ".git")))
+                         (file-equal-p owner root))
+                       (pcase (process-file "git" nil nil nil
+                                            "check-ignore" "-q" "--" (file-relative-name file))
+                         (0 nil) (1 t)
+                         (_ (user-error "Cannot check Git status for %s" file))))
+             collect buf)))
+
+(defun my-git-tree--confirm-stash ()
+  "Save pending edits on confirmation, stopping if any save fails."
+  (let* ((files (my-git-tree--unsaved-files))
+         (use-short-answers nil)
+         (prompt (if files
+                     (format "%d unsaved file%s. Save all and stash changes? "
+                             (length files) (if (cdr files) "s" ""))
+                   "Stash all changes, including untracked files? ")))
+    (when (yes-or-no-p prompt)
+      (dolist (buf files)
+        (with-current-buffer buf
+          (save-buffer)
+          (when (buffer-modified-p)
+            (user-error "Could not save %s. Stash cancelled" buffer-file-name))))
+      t)))
+
 (defun my-git-tree-stash ()
   "Stash tracked and untracked changes using the commit draft."
   (interactive)
   (my-git-tree--check-idle)
-  (when (let ((use-short-answers nil))
-          (yes-or-no-p "Stash all changes, including untracked files? "))
+  (when (my-git-tree--confirm-stash)
     (let* ((draft (when (buffer-live-p my-git-tree--draft)
                     (with-current-buffer my-git-tree--draft
                       (string-trim (buffer-substring-no-properties (point-min) (point-max))))))

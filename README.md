@@ -159,6 +159,8 @@ press `SPC` and wait. Highlights:
 | `SPC g t` | Open or close the Git changes panel |
 | In Git panel: `j/k`, `e`, `o`, `s`, `u` | Move through entries, diff against HEAD, visit file, stage, unstage |
 | In Git panel: `i`, `c`, `p`, `b`, `q` | Edit message, commit, push, browse branches, close |
+| In Git panel: `S`, `w`, `d` | Create a stash, pop the selected stash, or drop it |
+| In branch browser: `a`, `d` | Create a local branch from a remote branch or delete a local branch |
 | `SPC g m` | Toggle file history on the right |
 | In file history: `j/k`, `e`, `h/q` | Preview revisions, compare with the editor, close history |
 | `SPC v v` | Open the current buffer's Vundo undo tree |
@@ -297,6 +299,7 @@ In the Evil command line opened with `:`, select a candidate with `Tab`, then pr
 | `o` | Open the file in the editor |
 | `e` / `RET` | Run Ediff, or fold a folder or section |
 | `s` / `u` | Stage the entire saved file / unstage it and keep edits |
+| `S` | Confirm and stash staged, unstaged and untracked files |
 | `i` / `ه` | Write a multiline commit message below the tree |
 | `Esc` or `C-c C-k` | Return to the tree, keeping the draft |
 | `c` | Commit all staged changes using the draft |
@@ -311,6 +314,26 @@ and closing the panel within the same Emacs session.
 Use `b` to browse branches. In both views, `TAB`, `RET` or a click toggles
 folders and sections. `C-l` focuses the editor and `C-h` returns to the sidebar.
 
+#### Stashes (`SPC g t`)
+
+If this worktree has unsaved files, `S` shows their count and asks to save
+them before stashing. A failed save stops the stash. Files already saved
+stay on disk. Ignored files and other repositories are skipped.
+
+To name the stash, press `i`, type in the commit message box and
+press `Esc` to return to the tree. Press `S` and confirm with `yes`.
+An empty draft uses Git's default message. Creating a stash clears the
+draft. Answering `no` keeps your changes and draft intact.
+
+The **Stash** section appears below **Untracked**.
+
+| Key | Action |
+|---|---|
+| `RET` / `TAB` | Expand or collapse the selected stash to show or hide its files |
+| `e` on a file | Compare the stash with its base in Ediff with syntax highlighting |
+| `w` on a stash | Confirm and pop it onto the current branch. Git keeps the stash if conflicts occur. |
+| `d` on a stash | Confirm and delete it without applying its changes |
+
 #### Branches (`SPC g t` then `b`)
 
 The header shows the current branch. Recent, Local, Remote and Tags start
@@ -321,6 +344,8 @@ and blue incoming counts (`↓`) as of the last fetch.
 |---|---|
 | `j` / `k` | Move down / up |
 | `S` | Switch to a Local or Recent branch |
+| `a` | Enter a new local branch name, press `RET`, then select a remote branch and press `RET`. The current branch stays checked out. |
+| `d` | Confirm deletion of the selected Local or Recent branch. The current branch is protected and Git uses `branch -d` without forcing deletion. |
 | `L` | Create and switch to a local branch tracking the selected Remote branch |
 | `m` | Merge the selected Local, Recent or Remote branch into the current branch. Check both names and type `yes` or `no`. |
 | `r` | Undo on the current branch only. Review the proposed abort, reset or revert and type `yes` or `no`. The highlighted row is ignored. |
