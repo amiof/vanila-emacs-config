@@ -526,7 +526,8 @@
 
 (with-eval-after-load 'evil
   (evil-set-initial-state 'my-git-message-mode 'emacs)
-  (evil-set-initial-state 'my-git-tree-mode 'emacs))
+  ;; The tree and branch browser own their keys even when the buffer is reused.
+  (add-to-list 'evil-buffer-regexps '("\\`\\*Git changes: " . nil)))
 
 (defun my/git-changes-toggle (&optional prefix)
   "Toggle the Git sidebar.  With PREFIX, prompt for a revision."
