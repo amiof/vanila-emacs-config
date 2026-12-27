@@ -100,7 +100,7 @@
               (list " Current · " 'my-git-tree--branch)
             (list (format " Git · %d  b:Branches  " total) 'my-git-tree--revision))
           mode-line-format (if my-git-tree--branch
-                               " m:Merge P:Pull p:Push f:Fetch"
+                               " m:Merge r:Undo P:Pull p:Push f:Fetch"
                              " s:+ u:- i:Msg c:Commit p:Push"))
     (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
     (setq truncate-lines (not my-git-tree--branch))
@@ -311,7 +311,7 @@
                      (if my-git-tree--branch
                          (my-git-tree--branches)
                        (my-git-tree-refresh))))
-                 (if (and (not ok) (member action '("merge" "pull"))
+                 (if (and (not ok) (member action '("merge" "pull" "revert"))
                           (buffer-live-p tree)
                           (with-current-buffer tree
                             (not (string-empty-p (my-git-tree--git "ls-files" "-u")))))
@@ -371,14 +371,98 @@
                          ("Remote" "refs/remotes/"))))
     (unless (and prefix (not (string-empty-p name)) (not (directory-name-p name)))
       (user-error "Select a branch to merge"))
+    (my-git-tree--check-idle)
     (let ((current (my-git-tree--git "branch" "--show-current"))
+          (head (my-git-tree--git "rev-parse" "HEAD"))
+          (source (my-git-tree--git "rev-parse" "--verify" (concat prefix name)))
           (use-short-answers nil))
       (when (string-empty-p current)
         (user-error "Switch to a local branch first"))
       (when (yes-or-no-p (format "Merge %s (%s) into %s? " name group current))
-        (unless (equal current (my-git-tree--git "branch" "--show-current"))
-          (user-error "Current branch changed. Refresh and retry"))
+        (unless (and (equal current (my-git-tree--git "branch" "--show-current"))
+                     (equal head (my-git-tree--git "rev-parse" "HEAD"))
+                     (equal source (my-git-tree--git "rev-parse" "--verify" (concat prefix name))))
+          (user-error "Merge source or destination changed. Refresh and retry"))
         (my-git-tree--run "merge" "--no-edit" "--" (concat prefix name))))))
+
+(defun my-git-tree--undo-state ()
+  "Capture the checked-out branch and operation before confirmation."
+  (let ((branch (my-git-tree--git "branch" "--show-current")))
+    (when (string-empty-p branch)
+      (user-error "Switch to a local branch first"))
+    (dolist (state '("REVERT_HEAD" "CHERRY_PICK_HEAD" "rebase-merge" "rebase-apply" "sequencer"))
+      (when (file-exists-p (my-git-tree--git "rev-parse" "--git-path" state))
+        (user-error "Finish or abort the existing Git operation first")))
+    (let ((merge (my-git-tree--git "rev-parse" "--git-path" "MERGE_HEAD")))
+      (unless (or (file-exists-p merge)
+                  (string-empty-p (my-git-tree--git "status" "--porcelain" "--untracked-files=no")))
+        (user-error "Commit or stash tracked changes before reverting"))
+      (list branch (my-git-tree--git "rev-parse" "--verify" "HEAD")
+            (when (file-exists-p merge)
+              (with-temp-buffer (insert-file-contents merge) (buffer-string)))))))
+
+(defun my-git-tree--remote-tip (ref)
+  "Read the live upstream for REF, refusing to guess from cached refs."
+  (pcase-let ((`(,remote ,target)
+               (split-string (my-git-tree--git
+                              "for-each-ref" "--format=%(upstream:remotename)%09%(upstream:remoteref)"
+                              "--" ref) "\t")))
+    (unless (and remote target (not (equal remote "."))
+                 (string-prefix-p "refs/heads/" target))
+      (user-error "Configure a remote upstream before undoing commits"))
+    (car (split-string (my-git-tree--git "ls-remote" "--exit-code" "--refs"
+                                         "--" remote target) "\t"))))
+
+(defun my-git-tree-revert ()
+  "Undo the current branch tip, preserving published history."
+  (interactive)
+  (my-git-tree--check-idle)
+  (pcase-let* ((state (my-git-tree--undo-state))
+               (`(,branch ,head ,merging) state)
+               (use-short-answers nil)
+               (ref (concat "refs/heads/" branch))
+               (log (unless merging
+                      (split-string (my-git-tree--git "reflog" "show" "-2"
+                                                     "--format=%H %gs" ref) "\n" t)))
+               (fast (and log (string-match-p
+                               (concat "^" head " merge .*: Fast-forward$") (car log))))
+               (parents (unless merging
+                          (split-string (my-git-tree--git "show" "-s" "--format=%P" head))))
+               (base (if fast (car (split-string (or (cadr log) ""))) (car parents)))
+               (tip (unless merging (my-git-tree--remote-tip ref)))
+               (reset (and tip (not (equal tip head)) base
+                           (zerop (process-file "git" nil nil nil "merge-base"
+                                                "--is-ancestor" tip base))))
+               (commits (when fast
+                          (unless base (user-error "Missing pre-merge reflog entry"))
+                          (split-string (my-git-tree--git "rev-list" "--first-parent"
+                                                         (concat base ".." head)) "\n" t))))
+    (when (and fast (not (and commits
+                              (equal base (my-git-tree--git "rev-parse"
+                                                           (concat (car (last commits)) "^1"))))))
+      (user-error "Cannot safely identify the first-parent merge range"))
+    (when (and tip (not reset)
+               (not (zerop (process-file "git" nil nil nil "merge-base" "--is-ancestor" head tip))))
+      (user-error "Cannot determine publication status safely. Fetch and check upstream"))
+    (let ((prompt (cond
+                   (merging "Abort the merge and discard conflict resolutions")
+                   (reset (format "Reset %s to %s without creating a commit"
+                                  (my-git-tree--git "show" "-s" "--format=%h %s" head)
+                                  (substring base 0 8)))
+                   (fast (format "Revert %d published fast-forward commits" (length commits)))
+                   (t (format "Create a revert commit for %s"
+                              (my-git-tree--git "show" "-s" "--format=%h %s" head))))))
+      (when (yes-or-no-p (format "%s on current branch %s? " prompt branch))
+        (when (and reset (not (equal tip (my-git-tree--remote-tip ref))))
+          (user-error "Upstream changed. Refresh and retry"))
+        (unless (equal state (my-git-tree--undo-state))
+          (user-error "Git state changed. Refresh and retry"))
+        (cond
+         (merging (my-git-tree--run "merge" "--abort"))
+         (reset (my-git-tree--run "reset" "--keep" base))
+         ((or fast (cdr parents))
+          (apply #'my-git-tree--run "revert" "--no-edit" "-m" "1" (or commits (list head))))
+         (t (my-git-tree--run "revert" "--no-edit" head)))))))
 
 (defun my-git-tree-close ()
   "Hide the tree and draft together."
@@ -488,6 +572,7 @@
   "S" #'my-git-tree-switch
   "L" #'my-git-tree-switch
   "m" #'my-git-tree-merge
+  "r" #'my-git-tree-revert
   "P" #'my-git-tree-pull
   "p" #'my-git-tree-push
   "f" #'my-git-tree-fetch

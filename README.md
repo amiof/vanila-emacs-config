@@ -323,10 +323,13 @@ and blue incoming counts (`↓`) as of the last fetch.
 | `S` | Switch to a Local or Recent branch |
 | `L` | Create and switch to a local branch tracking the selected Remote branch |
 | `m` | Merge the selected Local, Recent or Remote branch into the current branch. Check both names and type `yes` or `no`. |
+| `r` | Undo on the current branch only. Review the proposed abort, reset or revert and type `yes` or `no`. The highlighted row is ignored. |
 | `P` / `p` | Pull from / push to the selected Local or Recent branch’s configured remote upstream. Other rows are rejected. |
 | `f` / `g` | Fetch all remotes and refresh / refresh local information only |
 | `b` / `Esc` | Return to changes with the draft preserved |
 | `q` | Close the sidebar |
+
+Aborting a pending merge discards conflict resolutions. Otherwise `r` requires clean tracked files and checks the configured upstream online. It uses `git reset --keep` for unpublished changes and creates revert commits for published changes. If publication is uncertain, it stops. A merge commit uses its first parent. A fast-forward merge recorded in the latest branch reflog entry uses the pre-merge tip. Otherwise the action covers only the latest commit.
 
 Pulling an inactive branch only fast-forwards it without switching branches. If it has diverged, switch to it with `S` before pulling. Merge and pull conflicts appear in the echo area. Resolve them before switching branches.
 
