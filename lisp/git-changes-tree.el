@@ -358,9 +358,9 @@
   (my-git-tree--sync-branch nil))
 
 (defun my-git-tree-fetch ()
-  "Fetch all remotes."
+  "Fetch all remotes and prune stale remote-tracking branches."
   (interactive)
-  (my-git-tree--run "fetch" "--all"))
+  (my-git-tree--run "fetch" "--all" "--prune"))
 
 (defun my-git-tree-merge ()
   "Merge the selected branch into the checked-out branch."
