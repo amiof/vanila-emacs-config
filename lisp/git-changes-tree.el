@@ -87,6 +87,11 @@
           (when parts (my-git-tree--row group file depth nil))
           (setq previous file))))))
 
+(defun my-git-tree--restore-keys ()
+  "Keep Evil from shadowing the sidebar's local keys in reused buffers."
+  (when (bound-and-true-p evil-local-mode)
+    (evil-local-mode -1)))
+
 (defun my-git-tree--render ()
   "Redraw the grouped tree and restore the selected node."
   (require 'nerd-icons nil t)
@@ -104,6 +109,7 @@
           mode-line-format (if my-git-tree--branch
                                " m:Merge r:Undo P:Pull p:Push f:Fetch"
                              " s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
+    (my-git-tree--restore-keys)
     (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
     (setq truncate-lines (not my-git-tree--branch))
     (goto-char (point-min))
@@ -151,7 +157,8 @@
                   (user-error "Git sidebar is closed"))))
     (unless (window-parameter nil 'window-side)
       (set-window-parameter tree 'my-git-editor (selected-window)))
-    (select-window tree)))
+    (select-window tree)
+    (my-git-tree--restore-keys)))
 
 (defun my-git-tree--focus-binding (fallback)
   "Use Git tree navigation when visible, otherwise return FALLBACK."
@@ -716,7 +723,16 @@
     (unless remotes (user-error "No remote branches available"))
     (let ((base (completing-read "Remote branch: " remotes nil t)))
       (unless (member base remotes) (user-error "Select a remote branch"))
-      (my-git-tree--git "branch" "--" name (concat "refs/remotes/" base))
+      (let ((remote (cl-find-if
+                     (lambda (r) (string-prefix-p (concat r "/") base))
+                     (sort (split-string (my-git-tree--git "remote") "\n" t)
+                           (lambda (a b) (> (length a) (length b)))))))
+        (unless remote (user-error "No configured remote for %s" base))
+        (my-git-tree--git "branch" "--no-track" "--" name (concat "refs/remotes/" base))
+        ;; The same-name upstream may not exist until the first push.
+        (my-git-tree--git "config" "--local" (format "branch.%s.remote" name) remote)
+        (my-git-tree--git "config" "--local" (format "branch.%s.merge" name)
+                          (concat "refs/heads/" name)))
       (my-git-tree--branches))))
 
 (defun my-git-tree-delete-branch ()
@@ -812,6 +828,7 @@
   (setq-local cursor-type nil
               mode-line-format " s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
+  (add-hook 'post-command-hook #'my-git-tree--restore-keys nil t)
   (hl-line-mode 1)
   (add-hook 'post-command-hook #'my-git-tree--highlight-branch 90 t))
 

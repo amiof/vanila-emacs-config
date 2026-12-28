@@ -344,7 +344,7 @@ and blue incoming counts (`↓`) as of the last fetch.
 |---|---|
 | `j` / `k` | Move down / up |
 | `S` | Switch to a Local or Recent branch |
-| `a` | Enter a new local branch name, press `RET`, then select a remote branch and press `RET`. The current branch stays checked out. |
+| `a` | Enter a new branch name, press `RET`, then choose a remote starting point. The current branch stays checked out. Push targets the new name on that remote. |
 | `d` | Confirm deletion of the selected Local or Recent branch. The current branch is protected and Git uses `branch -d` without forcing deletion. |
 | `L` | Create and switch to a local branch tracking the selected Remote branch |
 | `m` | Merge the selected Local, Recent or Remote branch into the current branch. Check both names and type `yes` or `no`. |
