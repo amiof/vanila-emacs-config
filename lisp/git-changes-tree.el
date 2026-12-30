@@ -34,7 +34,7 @@
 
 (defun my-git-tree--row (group path depth directory)
   "Insert PATH in GROUP at DEPTH, marking DIRECTORY rows as foldable."
-  (let* ((label (if (or (consp group) (equal group "Recent")) path
+  (let* ((label (if (equal group "Recent") path
                   (file-name-nondirectory (directory-file-name path))))
          (current (and (equal group "Recent") (equal path my-git-tree--branch)))
          (closed (and directory (my-git-tree--closed-p (cons group path))))
@@ -75,7 +75,9 @@
     (if (equal group "Stash")
         (unless closed (mapc #'my-git-tree--stash-row files))
       (dolist (file (unless closed files))
-        (let ((parts (if (equal group "Recent") (list file) (split-string file "/")))
+        (let ((parts (if (and my-git-tree--branch (not (equal group "Recent")))
+                         (split-string file "/")
+                       (list file)))
               (prefix "") (depth 1))
           (while (cdr parts)
             (setq prefix (concat prefix (pop parts) "/"))

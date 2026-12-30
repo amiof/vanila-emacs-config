@@ -15,6 +15,11 @@
   :commands vterm)
 
 
+(use-package wgrep
+  :defer t
+  :config
+  (setq wgrep-auto-save-buffer t))
+
 ;; Ripgrep integration
 (use-package rg
   :after transient
@@ -71,6 +76,9 @@
 (use-package treemacs-evil
   :ensure t
   :after (treemacs evil))
+
+(use-package nerd-icons
+  :ensure t)
 
 ;; 3. Use nerd-icons for directories and files
 (use-package treemacs-nerd-icons
@@ -446,11 +454,6 @@
    ;; command
    ("C-c u"   . crux-view-url)
    ("C-c e"   . crux-eval-and-replace)))
-
-(use-package wgrep
-  :defer t
-  :config
-  (setq wgrep-auto-save-buffer t))
 
 ;; colorize dired 
 (use-package diredfl
