@@ -142,8 +142,8 @@
               (list " Current · " 'my-git-tree--branch)
             (list (format " Git · %d  b:Branches  " total) 'my-git-tree--revision))
           mode-line-format (if my-git-tree--branch
-                               " ?:Help RET:Expand/Diff m:Merge r:Undo P:Pull p:Push f:Fetch"
-                             " ?:Help r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
+                               " ?:Help F:Full RET:Expand/Diff m:Merge r:Undo P:Pull p:Push f:Fetch"
+                             " ?:Help F:Full r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
     (my-git-tree--restore-keys)
     (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
     (setq truncate-lines (not my-git-tree--branch))
@@ -202,6 +202,43 @@
       #'my-git-tree-focus
     fallback))
 
+(defun my-git-tree--restore-layout ()
+  "Restore the sidebar layout while keeping the current tree selection."
+  (when-let* ((layout (window-parameter nil 'my-git-tree-layout)))
+    (let ((position (point))
+          (start (window-start)))
+      (set-window-parameter nil 'my-git-tree-layout nil)
+      (set-window-configuration layout)
+      (goto-char position)
+      (set-window-start nil start t)
+      ;; The view may have changed while the message box was hidden.
+      (let ((draft (and (buffer-live-p my-git-tree--draft)
+                        (get-buffer-window my-git-tree--draft))))
+        (cond ((and my-git-tree--branch draft) (delete-window draft))
+              ((not (or my-git-tree--branch draft)) (my-git-tree--box)))))
+    t))
+
+(defun my-git-tree-toggle-fullscreen ()
+  "Toggle between the Git sidebar and a tree filling the frame."
+  (interactive)
+  (unless (my-git-tree--restore-layout)
+    (let ((layout (current-window-configuration))
+          (tree (current-buffer))
+          (position (point))
+          (start (window-start))
+          (editor (my-git-tree--editor))
+          (ignore-window-parameters t))
+      (condition-case err
+          (progn
+            (select-window editor)
+            (delete-other-windows)
+            (set-window-buffer editor tree)
+            (goto-char position)
+            (set-window-start editor start t)
+            (set-window-parameter editor 'my-git-tree-layout layout))
+        (error (set-window-configuration layout)
+               (signal (car err) (cdr err)))))))
+
 (defun my-git-tree-focus-editor ()
   "Return to the editor without closing the Git tree."
   (interactive)
@@ -209,6 +246,7 @@
 
 (defun my-git-tree--editor ()
   "Return a regular editor window."
+  (my-git-tree--restore-layout)
   (or (let ((editor (window-parameter nil 'my-git-editor)))
         (and (window-live-p editor) editor))
       (cl-find-if (lambda (win) (not (window-parameter win 'window-side)))
@@ -341,6 +379,7 @@
 (defun my-git-tree-edit ()
   "Focus the commit message box."
   (interactive)
+  (my-git-tree--restore-layout)
   (select-window (or (and (buffer-live-p my-git-tree--draft)
                           (get-buffer-window my-git-tree--draft))
                      (my-git-tree--box)
@@ -549,6 +588,7 @@
 (defun my-git-tree-close ()
   "Hide the tree and draft together."
   (interactive)
+  (my-git-tree--restore-layout)
   (when-let* ((win (and (buffer-live-p my-git-tree--draft)
                         (get-buffer-window my-git-tree--draft))))
     (delete-window win))
@@ -663,6 +703,7 @@
 
 (defun my-git-tree--compare (path base saved label)
   "Compare BASE and SAVED contents of PATH in read-only buffers with LABEL."
+  (my-git-tree--restore-layout)
   (let* ((layout (current-window-configuration))
          (left (generate-new-buffer (concat "*Base " path "*")))
          (right (generate-new-buffer (concat "*" label " " path "*"))))
@@ -713,8 +754,8 @@
      (my-git-tree--branch (message "S: Local/Recent · L: Remote"))
      (t
       (let ((file (expand-file-name path))
-            (layout (current-window-configuration))
-            (window (my-git-tree--editor)))
+            (window (my-git-tree--editor))
+            (layout (current-window-configuration)))
         (select-window window)
         (let ((already-open (get-file-buffer file)))
           (with-current-buffer (find-file-noselect file)
@@ -837,6 +878,7 @@
   '(("j / k" "Next / previous row")
     ("RET / TAB / click" "Expand or compare")
     ("g" "Refresh")
+    ("F" "Toggle full screen")
     ("C-l" "Focus editor")
     ("SPC g m" "Git history")
     ("q / SPC g t" "Close sidebar")
@@ -904,6 +946,7 @@
 
 (defvar-keymap my-git-branches-map
   :parent special-mode-map
+  "F" #'my-git-tree-toggle-fullscreen
   "?" #'my-git-tree-help
   "؟" #'my-git-tree-help
   "b" #'my-git-tree-toggle-branches
@@ -932,7 +975,9 @@
   "Toggle the branch browser without discarding the commit draft."
   (interactive)
   (if my-git-tree--branch
-      (progn (my-git-tree-refresh) (my-git-tree--box))
+      (progn
+        (my-git-tree-refresh)
+        (unless (window-parameter nil 'my-git-tree-layout) (my-git-tree--box)))
     (setq my-git-tree--expanded-branches nil)
     (my-git-tree--branches)
     (when-let* ((window (and (buffer-live-p my-git-tree--draft)
@@ -940,6 +985,7 @@
       (delete-window window))))
 
 (defvar-keymap my-git-tree-mode-map
+  "F" #'my-git-tree-toggle-fullscreen
   "?" #'my-git-tree-help
   "؟" #'my-git-tree-help
   "b" #'my-git-tree-toggle-branches
@@ -983,7 +1029,7 @@
   "Review, stage, commit and push Git changes."
   (setq-local truncate-lines t)
   (setq-local cursor-type nil
-              mode-line-format " ?:Help r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
+              mode-line-format " ?:Help F:Full r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
   (add-hook 'post-command-hook #'my-git-tree--restore-keys nil t)
   (hl-line-mode 1)
