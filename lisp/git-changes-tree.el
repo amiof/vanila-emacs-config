@@ -110,7 +110,7 @@
             (list (format " Git · %d  b:Branches  " total) 'my-git-tree--revision))
           mode-line-format (if my-git-tree--branch
                                " m:Merge r:Undo P:Pull p:Push f:Fetch"
-                             " s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
+                             " r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
     (my-git-tree--restore-keys)
     (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
     (setq truncate-lines (not my-git-tree--branch))
@@ -209,6 +209,38 @@
     (unless (zerop (apply #'process-file "git" nil t nil "--literal-pathspecs" args))
       (user-error "%s" (string-trim (buffer-string))))
     (string-trim (buffer-string))))
+
+(defun my-git-tree-discard-file ()
+  "Confirm and discard all staged and unstaged changes to the selected file."
+  (interactive)
+  (my-git-tree--check-idle)
+  (let* ((path (my-git-tree--file))
+         (file (concat default-directory path))
+         (buffer (get-file-buffer file))
+         (head (pcase (process-file "git" nil nil nil "rev-parse" "--verify" "--quiet" "HEAD")
+                 (0 t) (1 nil) (_ (user-error "Cannot verify HEAD"))))
+         (entry (and head (my-git-tree--git "ls-tree" "HEAD" "--" path)))
+         (new (or (null head) (string-empty-p entry)))
+         (use-short-answers nil))
+    (when (or (and (file-directory-p file) (not (file-symlink-p file)))
+              (and entry (string-match-p "^[0-9]+ \\(?:tree\\|commit\\) " entry)))
+      (user-error "Select a regular file"))
+    (when (and buffer (buffer-modified-p buffer))
+      (user-error "Save or revert the unsaved edits in %s first" path))
+    (when (yes-or-no-p
+           (format (if new "Delete new file %S and discard all its changes? "
+                     "Discard staged and unstaged changes to %S and restore HEAD? ")
+                   path))
+      (if new
+          (progn
+            (unless (string-empty-p (my-git-tree--git "ls-files" "--" path))
+              (my-git-tree--git "rm" "--cached" "-f" "--" path))
+            (when (or (file-exists-p file) (file-symlink-p file))
+              (delete-file file)))
+        (my-git-tree--git "restore" "--source=HEAD" "--staged" "--worktree" "--" path))
+      (my-git-tree-refresh)
+      (when (and buffer (file-regular-p file))
+        (with-current-buffer buffer (revert-buffer t t t))))))
 
 (defun my-git-tree-stage (&optional undo)
   "Stage the file at point, or unstage it when UNDO is non-nil."
@@ -802,6 +834,7 @@
   "S" #'my-git-tree-stash
   "w" #'my-git-tree-pop
   "d" #'my-git-tree-drop
+  "r" #'my-git-tree-discard-file
   "s" #'my-git-tree-stage
   "u" #'my-git-tree-unstage
   "i" #'my-git-tree-edit
@@ -828,7 +861,7 @@
   "Review, stage, commit and push Git changes."
   (setq-local truncate-lines t)
   (setq-local cursor-type nil
-              mode-line-format " s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
+              mode-line-format " r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
   (add-hook 'post-command-hook #'my-git-tree--restore-keys nil t)
   (hl-line-mode 1)
