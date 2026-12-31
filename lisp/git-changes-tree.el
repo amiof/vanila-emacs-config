@@ -32,14 +32,45 @@
       (not (member node my-git-tree--expanded-branches))
     (member node my-git-tree--folded)))
 
+(defun my-git-tree--outgoing (group branch depth)
+  "Insert outgoing commits for BRANCH under GROUP at DEPTH."
+  (let* ((upstream (get-text-property 0 'upstream branch))
+         (range (if upstream (list (concat "^" upstream)) '("--not" "--remotes")))
+         (log (apply #'my-git-tree--git "log" "--no-show-signature"
+                     "--format=%H%x09%P%x09%h %s" (concat "refs/heads/" branch)
+                     (append range '("--"))))
+         (indent (make-string (* 2 depth) ?\s)))
+    (when (string-empty-p log)
+      (insert indent "  No outgoing commits\n"))
+    (dolist (line (split-string log "\n" t))
+      (pcase-let* ((`(,oid ,parents . ,subject) (split-string line "\t"))
+                   (parent (car (split-string parents " " t)))
+                   (node (cons (list 'commit group branch) oid))
+                   (closed (my-git-tree--closed-p node)))
+        (insert (propertize (concat indent (if closed "▸ " "▾ ")
+                                    (string-join subject " ") "\n")
+                            'git-node node 'mouse-face 'highlight
+                            'face 'font-lock-constant-face 'help-echo #'my-git-tree--hover))
+        (unless closed
+          (let ((paths (apply #'my-git-tree--paths "diff-tree" "--root" "-r"
+                              "--no-commit-id" "--no-renames" "--name-only" "-z"
+                              (if parent (list parent oid "--") (list oid "--")))))
+            (unless paths (insert indent "    No file changes\n"))
+            (dolist (path paths)
+              (my-git-tree--row (list 'snapshot oid parent group branch)
+                                path (1+ depth) nil))))))))
+
 (defun my-git-tree--row (group path depth directory)
   "Insert PATH in GROUP at DEPTH, marking DIRECTORY rows as foldable."
-  (let* ((label (if (equal group "Recent") path
+  (let* ((snapshot (eq (car-safe group) 'snapshot))
+         (outgoing (and (not directory) (member group '("Recent" "Local"))
+                        (get-text-property 0 'outgoing path)))
+         (label (if (or snapshot (equal group "Recent")) path
                   (file-name-nondirectory (directory-file-name path))))
          (current (and (equal group "Recent") (equal path my-git-tree--branch)))
-         (closed (and directory (my-git-tree--closed-p (cons group path))))
+         (closed (and (or directory outgoing) (my-git-tree--closed-p (cons group path))))
          (icon (cond
-                ((and my-git-tree--branch (not directory))
+                ((and my-git-tree--branch (not directory) (not snapshot))
                  (if (featurep 'nerd-icons)
                      (nerd-icons-octicon (if (equal group "Tags")
                                              "nf-oct-tag" "nf-oct-git_branch"))
@@ -52,7 +83,7 @@
                 (t (nerd-icons-icon-for-file label)))))
     (insert (propertize
              (concat (make-string (* 2 depth) ?\s)
-                     (cond ((not directory) "  ") (closed "▸ ") (t "▾ "))
+                     (cond ((not (or directory outgoing)) "  ") (closed "▸ ") (t "▾ "))
                      (when icon (concat icon " "))
                      (propertize (concat (replace-regexp-in-string "[\n\r\t]" " " label)
                                          (when current " (current)"))
@@ -61,7 +92,9 @@
                                              (t 'default)))
                      (unless directory (get-text-property 0 'tracking path))
                      "\n")
-             'git-node (cons group path) 'mouse-face 'highlight 'help-echo #'my-git-tree--hover))))
+             'git-node (cons group path) 'mouse-face 'highlight 'help-echo #'my-git-tree--hover))
+    (when (and outgoing (not closed))
+      (my-git-tree--outgoing group path (1+ depth)))))
 
 (defun my-git-tree--section (group files)
   "Show GROUP and its FILES with independent folding."
@@ -109,8 +142,8 @@
               (list " Current · " 'my-git-tree--branch)
             (list (format " Git · %d  b:Branches  " total) 'my-git-tree--revision))
           mode-line-format (if my-git-tree--branch
-                               " m:Merge r:Undo P:Pull p:Push f:Fetch"
-                             " r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
+                               " ?:Help RET:Expand/Diff m:Merge r:Undo P:Pull p:Push f:Fetch"
+                             " ?:Help r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push"))
     (my-git-tree--restore-keys)
     (use-local-map (if my-git-tree--branch my-git-branches-map my-git-tree-mode-map))
     (setq truncate-lines (not my-git-tree--branch))
@@ -615,7 +648,7 @@
             (message "%s" (my-git-tree--git "stash" (if drop "drop" "pop") ref)))
         (my-git-tree-refresh)))))
 
-(defun my-git-tree--stash-content (rev path)
+(defun my-git-tree--blob (rev path)
   (when (not (string-empty-p (my-git-tree--git "ls-tree" "-z" rev "--" path)))
     (with-temp-buffer
       (unless (zerop (process-file "git" nil t nil "cat-file" "blob" (concat rev ":" path)))
@@ -623,12 +656,16 @@
       (buffer-string))))
 
 (defun my-git-tree--stash-ediff (oid path)
+  (let* ((base (my-git-tree--blob (concat oid "^1") path))
+         (saved (or (my-git-tree--blob oid path)
+                    (and (not base) (my-git-tree--blob (concat oid "^3") path)))))
+    (my-git-tree--compare path base saved "Stash")))
+
+(defun my-git-tree--compare (path base saved label)
+  "Compare BASE and SAVED contents of PATH in read-only buffers with LABEL."
   (let* ((layout (current-window-configuration))
-         (base (my-git-tree--stash-content (concat oid "^1") path))
-         (saved (or (my-git-tree--stash-content oid path)
-                    (and (not base) (my-git-tree--stash-content (concat oid "^3") path))))
          (left (generate-new-buffer (concat "*Base " path "*")))
-         (right (generate-new-buffer (concat "*Stash " path "*"))))
+         (right (generate-new-buffer (concat "*" label " " path "*"))))
     (dolist (buf (list left right))
       (with-current-buffer buf
         (insert (or (if (eq buf left) base saved) ""))
@@ -656,7 +693,14 @@
          (rev my-git-tree--revision))
     (cond
      ((null path) (message "No change here"))
-     ((or (string-empty-p path) (directory-name-p path))
+     ((eq (car-safe (car node)) 'snapshot)
+      (pcase-let ((`(snapshot ,oid ,parent . ,_) (car node)))
+        (my-git-tree--compare path (and parent (my-git-tree--blob parent path))
+                              (my-git-tree--blob oid path) (substring oid 0 8))))
+     ((or (string-empty-p path) (directory-name-p path)
+          (eq (car-safe (car node)) 'commit)
+          (and (member (car node) '("Recent" "Local"))
+               (get-text-property 0 'outgoing path)))
       (if my-git-tree--branch
           (cl-callf cl-set-exclusive-or my-git-tree--expanded-branches (list node) :test #'equal)
         (cl-callf cl-set-exclusive-or my-git-tree--folded (list node) :test #'equal))
@@ -701,16 +745,21 @@
          (current (my-git-tree--git "branch" "--show-current"))
          (refs (my-git-tree--git
                 "for-each-ref" "--sort=refname"
-                "--format=%(refname)%09%(symref)%09%(upstream:short)%09%(upstream:track)%09%(objectname)"
+                "--format=%(refname)%09%(symref)%09%(upstream:short)%09%(upstream:track)%09%(upstream)%09%(objectname)"
                 "refs/heads" "refs/remotes" "refs/tags"))
          local remote tags recent)
     (dolist (line (split-string refs "\n" t))
-      (pcase-let ((`(,ref ,sym ,up ,track . ,_) (split-string line "\t")))
+      (pcase-let ((`(,ref ,sym ,up ,track ,upstream . ,_) (split-string line "\t")))
         (when (string-empty-p sym)
           (cond
            ((string-prefix-p "refs/heads/" ref)
-            (push (propertize (substring ref 11) 'tracking
-                              (my-git-tree--tracking up track)) local))
+            (let ((tracked (and (not (string-empty-p upstream))
+                               (not (equal track "[gone]")))))
+              (push (propertize (substring ref 11)
+                                'tracking (my-git-tree--tracking up track)
+                                'upstream (and tracked upstream)
+                                'outgoing (or (not tracked) (string-match-p "ahead " track)))
+                    local)))
            ((string-prefix-p "refs/remotes/" ref) (push (substring ref 13) remote))
            ((string-prefix-p "refs/tags/" ref) (push (substring ref 10) tags))))))
     (when-let* ((name (car (member current local))))
@@ -784,8 +833,79 @@
       (my-git-tree--git "branch" "-d" "--" name)
       (my-git-tree--branches))))
 
+(defconst my-git-tree--help-common
+  '(("j / k" "Next / previous row")
+    ("RET / TAB / click" "Expand or compare")
+    ("g" "Refresh")
+    ("C-l" "Focus editor")
+    ("SPC g m" "Git history")
+    ("q / SPC g t" "Close sidebar")
+    ("? / ؟" "Toggle help")))
+
+(defconst my-git-tree--help-changes
+  '(("b" "Browse branches")
+    ("o" "Open file")
+    ("e" "Expand or compare")
+    ("r" "Discard file changes")
+    ("s / u" "Stage / unstage")
+    ("i / ه" "Edit commit message")
+    ("c" "Commit staged files")
+    ("p" "Push")
+    ("S" "Stash changes")
+    ("w" "Pop stash")
+    ("d" "Drop stash")))
+
+(defconst my-git-tree--help-branches
+  '(("b / Esc" "Back to changes")
+    ("a" "Create local branch")
+    ("d" "Delete local branch")
+    ("S" "Switch local branch")
+    ("L" "Track remote & switch")
+    ("m" "Merge into current")
+    ("r" "Undo on current branch")
+    ("p / P" "Push / pull selected")
+    ("f" "Fetch all & prune")))
+
+(defun my-git-tree-help ()
+  "Show shortcuts for the active Git view until the next command."
+  (interactive)
+  (let* ((branch my-git-tree--branch)
+         (rows (append (if branch my-git-tree--help-branches my-git-tree--help-changes)
+                       my-git-tree--help-common))
+         (buffer (get-buffer-create " *Git sidebar help*"))
+         (window (display-buffer-in-side-window
+                  buffer '((side . bottom) (slot . 1)
+                           (window-parameters . ((no-other-window . t))))))
+         (columns (max 1 (min 3 (/ (window-body-width window) 38))))
+         (height (ceiling (length rows) columns)))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (setq-local mode-line-format nil
+                    cursor-type nil
+                    header-line-format
+                    (concat (if branch " Git branches" " Git changes")
+                            "   ·   ? / ؟ / q / Esc  Close help"))
+        (dotimes (i height)
+          (dotimes (j columns)
+            (when-let* ((row (nth (+ i (* j height)) rows)))
+              (indent-to (1+ (* j 38)))
+              (insert (propertize (car row) 'face 'font-lock-keyword-face)
+                      "  " (cadr row))))
+          (insert "\n"))
+        (goto-char (point-min))
+        (setq buffer-read-only t)))
+    (fit-window-to-buffer window (frame-height) 2)
+    (set-window-start window 1)
+    (set-transient-map
+     (define-keymap "?" #'ignore "؟" #'ignore "q" #'ignore "<escape>" #'ignore)
+     nil (lambda () (when (and (window-live-p window) (eq (window-buffer window) buffer))
+                      (delete-window window))))))
+
 (defvar-keymap my-git-branches-map
   :parent special-mode-map
+  "?" #'my-git-tree-help
+  "؟" #'my-git-tree-help
   "b" #'my-git-tree-toggle-branches
   "a" #'my-git-tree-create-branch
   "d" #'my-git-tree-delete-branch
@@ -820,6 +940,8 @@
       (delete-window window))))
 
 (defvar-keymap my-git-tree-mode-map
+  "?" #'my-git-tree-help
+  "؟" #'my-git-tree-help
   "b" #'my-git-tree-toggle-branches
   "<escape>" #'ignore
   "C-l" #'my-git-tree-focus-editor
@@ -861,7 +983,7 @@
   "Review, stage, commit and push Git changes."
   (setq-local truncate-lines t)
   (setq-local cursor-type nil
-              mode-line-format " r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
+              mode-line-format " ?:Help r:Discard s:+ S:Stash w:Pop d:Drop u:- i:Msg c:Commit p:Push")
   (add-hook 'post-command-hook #'my-git-tree--show-path nil t)
   (add-hook 'post-command-hook #'my-git-tree--restore-keys nil t)
   (hl-line-mode 1)
