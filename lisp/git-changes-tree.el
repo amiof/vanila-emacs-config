@@ -65,7 +65,7 @@
   (let* ((snapshot (eq (car-safe group) 'snapshot))
          (outgoing (and (not directory) (member group '("Recent" "Local"))
                         (get-text-property 0 'outgoing path)))
-         (label (if (or snapshot (equal group "Recent")) path
+         (label (if (or snapshot (member group '("Recent" "Conflict"))) path
                   (file-name-nondirectory (directory-file-name path))))
          (current (and (equal group "Recent") (equal path my-git-tree--branch)))
          (closed (and (or directory outgoing) (my-git-tree--closed-p (cons group path))))
@@ -84,6 +84,7 @@
     (insert (propertize
              (concat (make-string (* 2 depth) ?\s)
                      (cond ((not (or directory outgoing)) "  ") (closed "▸ ") (t "▾ "))
+                     (when (equal group "Conflict") (my-git-tree--conflict-badge path))
                      (when icon (concat icon " "))
                      (propertize (concat (replace-regexp-in-string "[\n\r\t]" " " label)
                                          (when current " (current)"))
@@ -135,7 +136,13 @@
         (total 0))
     (erase-buffer)
     (dolist (section my-git-tree--groups)
-      (unless (equal (car section) "Stash") (cl-incf total (length (cdr section))))
+      (unless (equal (car section) "Stash")
+        (cl-incf total
+                 (length (if (member (car section) '("Stage" "Changed"))
+                             (cl-set-difference (cdr section)
+                                                (cdr (assoc "Conflict" my-git-tree--groups))
+                                                :test #'equal)
+                           (cdr section)))))
       (my-git-tree--section (car section) (cdr section)))
     (setq header-line-format
           (if my-git-tree--branch
@@ -159,16 +166,61 @@
       (user-error "%s" (string-trim (buffer-string))))
     (sort (split-string (buffer-string) "\0" t) #'string-lessp)))
 
+(defvar-local my-git-tree--conflicts nil
+  "Alist of conflict paths and their original Git index stages.")
+(defvar-local my-git-tree--unmerged nil
+  "Paths still unmerged in the index.")
+
+(defun my-git-tree--conflict-entries (option)
+  "Read Git index stages for OPTION, preserving literal file names."
+  (let (entries)
+    (dolist (row (my-git-tree--paths "ls-files" option "-z"))
+      (when (string-match "\\`\\([0-7]+\\) \\([0-9a-f]+\\) \\([123]\\)\t" row)
+        (let ((path (substring row (match-end 0)))
+              (stage (string-to-number (match-string 3 row)))
+              (oid (match-string 2 row))
+              (mode (match-string 1 row)))
+          (push (list stage oid mode) (alist-get path entries nil nil #'equal)))))
+    entries))
+
+(defun my-git-tree--read-conflicts ()
+  "Keep resolved paths visible for the duration of the current merge."
+  (setq my-git-tree--conflicts (my-git-tree--conflict-entries "--unmerged")
+        my-git-tree--unmerged (mapcar #'car my-git-tree--conflicts))
+  (when (file-exists-p (my-git-tree--git "rev-parse" "--git-path" "MERGE_HEAD"))
+    (dolist (entry (my-git-tree--conflict-entries "--resolve-undo"))
+      (unless (assoc (car entry) my-git-tree--conflicts)
+        (push entry my-git-tree--conflicts))))
+  (sort (mapcar #'car my-git-tree--conflicts) #'string-lessp))
+
+(defun my-git-tree--markers-p (path)
+  "Check the saved worktree file PATH for residual conflict markers."
+  (let ((file (concat default-directory path)))
+    (when (and (not (file-symlink-p file)) (file-regular-p file))
+      (with-temp-buffer
+        (insert-file-contents-literally file)
+        (re-search-forward
+         "^\\(?:<\\{7,\\}\\|>\\{7,\\}\\||\\{7,\\}\\|=\\{7,\\}\\)\\(?:[ \t\r]\\|$\\)" nil t)))))
+
+(defun my-git-tree--conflict-badge (path)
+  "Show green only when PATH is resolved in Git and on disk."
+  (if (or (member path my-git-tree--unmerged) (my-git-tree--markers-p path))
+      (propertize "✗ " 'face '(:foreground "#ef5350" :weight bold))
+    (propertize "✓ " 'face '(:foreground "#50c878" :weight bold))))
+
 (defun my-git-tree-refresh ()
   "Read index, worktree and untracked paths independently."
   (interactive)
-  (let ((base (unless (equal my-git-tree--revision "HEAD")
-                (list my-git-tree--revision))))
+  (let* ((base (unless (equal my-git-tree--revision "HEAD")
+                 (list my-git-tree--revision)))
+         (conflicts (my-git-tree--read-conflicts))
+         (staged (my-git-tree--paths "diff" "--cached" "--no-renames" "--name-only" "-z" "--"))
+         (changed (apply #'my-git-tree--paths "diff" "--no-renames"
+                         "--name-only" "-z" (append base '("--")))))
     (setq my-git-tree--groups
-          (list (cons "Stage" (my-git-tree--paths "diff" "--cached" "--no-renames"
-                                                  "--name-only" "-z" "--"))
-                (cons "Changed" (apply #'my-git-tree--paths "diff" "--no-renames"
-                                      "--name-only" "-z" (append base '("--"))))
+          (list (cons "Conflict" conflicts)
+                (cons "Stage" (cl-set-difference staged my-git-tree--unmerged :test #'equal))
+                (cons "Changed" (cl-set-difference changed my-git-tree--unmerged :test #'equal))
                 (cons "Untracked" (my-git-tree--paths "ls-files" "--others"
                                                       "--exclude-standard" "-z"))
                 (cons "Stash"
@@ -281,6 +333,38 @@
       (user-error "%s" (string-trim (buffer-string))))
     (string-trim (buffer-string))))
 
+(defun my-git-tree-reopen-conflict ()
+  "Discard the selected resolution and recreate its unmerged index stages."
+  (interactive)
+  (my-git-tree--check-idle)
+  (let* ((path (my-git-tree--file))
+         (file (concat default-directory path))
+         (buffer (get-file-buffer file))
+         (entry (assoc path my-git-tree--conflicts))
+         (use-short-answers nil))
+    (unless (and (equal (car (get-text-property (line-beginning-position) 'git-node))
+                        "Conflict")
+                 entry (not (member path my-git-tree--unmerged))
+                 (not (my-git-tree--markers-p path)))
+      (user-error "Select a resolved file under Conflict"))
+    (when (and buffer (buffer-modified-p buffer))
+      (user-error "Save or revert unsaved edits in %s first" path))
+    (when (or (file-directory-p file) (file-symlink-p file))
+      (user-error "Select a regular file"))
+    (when (yes-or-no-p
+           (format "Discard the resolution and all later edits to %S and recreate its conflict? "
+                   path))
+      (unless (and (file-exists-p (my-git-tree--git "rev-parse" "--git-path" "MERGE_HEAD"))
+                   (equal entry (assoc path (my-git-tree--conflict-entries "--resolve-undo")))
+                   (not (assoc path (my-git-tree--conflict-entries "--unmerged"))))
+        (user-error "Merge state changed. Refresh and try again"))
+      (my-git-tree--git "checkout" "--merge" "--" path)
+      (my-git-tree-refresh)
+      (when (and (buffer-live-p buffer) (file-regular-p file))
+        (with-current-buffer buffer
+          (revert-buffer t t t)
+          (setq my-git-tree--pending-merge nil))))))
+
 (defun my-git-tree-discard-file ()
   "Confirm and discard all staged and unstaged changes to the selected file."
   (interactive)
@@ -293,6 +377,8 @@
          (entry (and head (my-git-tree--git "ls-tree" "HEAD" "--" path)))
          (new (or (null head) (string-empty-p entry)))
          (use-short-answers nil))
+    (when (member path my-git-tree--unmerged)
+      (user-error "Resolve this conflict with RET before discarding changes"))
     (when (or (and (file-directory-p file) (not (file-symlink-p file)))
               (and entry (string-match-p "^[0-9]+ \\(?:tree\\|commit\\) " entry)))
       (user-error "Select a regular file"))
@@ -324,6 +410,8 @@
       (when-let* ((buf (get-file-buffer (expand-file-name path)))
                   ((buffer-modified-p buf)))
         (user-error "Save the file before staging"))
+      (when (and (assoc path my-git-tree--conflicts) (my-git-tree--markers-p path))
+        (user-error "Resolve all conflict markers before staging"))
       (my-git-tree--git "add" "--" path))
     (setq my-git-tree--folded
           (cl-remove-if (lambda (node)
@@ -397,7 +485,8 @@
     (when (string-empty-p draft)
       (my-git-tree-edit)
       (user-error "Enter a commit message first"))
-    (unless (my-git-tree--paths "diff" "--cached" "--name-only" "-z")
+    (unless (or (my-git-tree--paths "diff" "--cached" "--name-only" "-z")
+                (file-exists-p (my-git-tree--git "rev-parse" "--git-path" "MERGE_HEAD")))
       (user-error "No staged changes"))
     (let ((result (my-git-tree--git "commit" "-m" draft)))
       (with-current-buffer my-git-tree--draft
@@ -726,6 +815,116 @@
                          (kill-buffer right)
                          (set-window-configuration layout)) nil t))))))
 
+(defun my-git-tree--conflict-side (entry)
+  "Read the original blob for ENTRY, treating a missing side as empty."
+  (if (null entry) ""
+    (unless (string-prefix-p "100" (nth 2 entry))
+      (user-error "Only regular text files can be merged in Ediff"))
+    (with-temp-buffer
+      (unless (zerop (process-file "git" nil t nil "cat-file" "blob" (cadr entry)))
+        (user-error "Cannot read conflict version. Refresh the tree"))
+      (goto-char (point-min))
+      (when (search-forward "\0" nil t)
+        (user-error "Cannot merge binary content in Ediff"))
+      (buffer-string))))
+
+(defun my-git-tree--conflict-buffer (label path text mode)
+  "Create a read-only Ediff side buffer for PATH with LABEL and TEXT."
+  (let ((buffer (generate-new-buffer (format "*%s: %s*" label path))))
+    (with-current-buffer buffer
+      (insert text)
+      (delay-mode-hooks (funcall mode))
+      ;; These temporary buffers skip the hooks that normally enable Font Lock.
+      (font-lock-mode 1)
+      (font-lock-ensure)
+      (set-buffer-modified-p nil)
+      (setq buffer-read-only t))
+    buffer))
+
+(defun my-git-tree--conflict-saved (tree path stages)
+  "Offer to stage PATH in TREE only if the original STAGES still match."
+  (when (buffer-live-p tree)
+    (with-current-buffer tree
+      (let ((current (cdr (assoc path (my-git-tree--conflict-entries "--unmerged")))))
+        (cond
+         ((my-git-tree--markers-p path)
+          (message "Saved. Conflict markers remain in %s" path))
+         ((and current (equal stages current)
+               (y-or-n-p (format "Mark %s resolved and stage it? " path)))
+          (my-git-tree--git "add" "--" path))))
+      (unless my-git-tree--branch (my-git-tree-refresh)))))
+
+(defvar-local my-git-tree--pending-merge nil
+  "Index stages and edit tick of an unfinished Ediff result.")
+
+(defun my-git-tree-ediff-copy-both ()
+  "Copy the current A and C difference regions to B, in that order."
+  (interactive)
+  (when (< ediff-current-difference 0)
+    (user-error "Select a difference with n or p first"))
+  (let* ((n ediff-current-difference)
+         (a (ediff-get-region-contents n 'A ediff-control-buffer))
+         (c (ediff-get-region-contents n 'C ediff-control-buffer)))
+    (ediff-copy-diff n nil 'B nil (concat a c))
+    (ediff-recenter)))
+
+(defun my-git-tree--conflict-ediff (path)
+  "Compare ours (A), editable worktree result (B), and theirs (C)."
+  (my-git-tree--check-idle)
+  (my-git-tree--restore-layout)
+  (let* ((tree (current-buffer))
+         (layout (current-window-configuration))
+         (stages (cdr (assoc path my-git-tree--conflicts)))
+         (ours (my-git-tree--conflict-side (assq 2 stages)))
+         (theirs (my-git-tree--conflict-side (assq 3 stages)))
+         (file (concat default-directory path)))
+    (when (or (file-symlink-p file) (file-directory-p file))
+      (user-error "Select a regular text file"))
+    (let* ((result (find-file-noselect file))
+           (mode (buffer-local-value 'major-mode result))
+           (save-hook (lambda () (my-git-tree--conflict-saved tree path stages))))
+      (with-current-buffer result
+        (when (bound-and-true-p ediff-this-buffer-ediff-sessions)
+          (user-error "This file is already in Ediff"))
+        (when (or (not (verify-visited-file-modtime result))
+                  (and (buffer-modified-p)
+                       (not (equal my-git-tree--pending-merge
+                                   (cons stages (buffer-chars-modified-tick))))))
+          (user-error "Save or revert the open file before merging")))
+      (let* ((a (my-git-tree--conflict-buffer "A · Ours" path ours mode))
+             (c (my-git-tree--conflict-buffer "C · Theirs" path theirs mode))
+             (cleanup
+              (lambda ()
+                (when (buffer-live-p result)
+                  (with-current-buffer result
+                    (remove-hook 'after-save-hook save-hook t)
+                    (setq my-git-tree--pending-merge
+                          (and (buffer-modified-p)
+                               (cons stages (buffer-chars-modified-tick))))))
+                (dolist (side (list a c))
+                  (when (buffer-live-p side) (kill-buffer side)))
+                (set-window-configuration layout)
+                (when (buffer-live-p tree)
+                  (with-current-buffer tree
+                    (unless my-git-tree--branch (my-git-tree-refresh)))))))
+        (condition-case err
+            (progn
+              (select-window (my-git-tree--editor))
+              (ediff-buffers3
+               a result c
+               (list (lambda ()
+                       (add-hook 'ediff-after-quit-hook-internal cleanup nil t)
+                       (use-local-map (copy-keymap (current-local-map)))
+                       (local-set-key (kbd "+") #'my-git-tree-ediff-copy-both)
+                       ;; Ediff normally makes C writable in a three-way comparison.
+                       (with-current-buffer c (setq buffer-read-only t))
+                       (setq-local header-line-format
+                                   " A: ours   B: result   C: theirs    n/p: next/prev   ab/cb: copy to B   wb: save   q: quit")
+                       (with-current-buffer result
+                         (add-hook 'after-save-hook save-hook nil t))
+                       (message "A: ours · B: result · C: theirs   ab/cb: copy · wb: save · q: quit")))))
+          ((error quit) (funcall cleanup) (signal (car err) (cdr err))))))))
+
 (defun my-git-tree-open ()
   "Toggle a section or directory, or start Ediff for a file."
   (interactive)
@@ -746,6 +945,7 @@
           (cl-callf cl-set-exclusive-or my-git-tree--expanded-branches (list node) :test #'equal)
         (cl-callf cl-set-exclusive-or my-git-tree--folded (list node) :test #'equal))
       (my-git-tree--render))
+     ((equal (car node) "Conflict") (my-git-tree--conflict-ediff path))
      ((equal (car node) "Stash")
       (let ((oid (get-text-property (line-beginning-position) 'stash-id)))
         (setq my-git-tree--expanded-stash (unless (equal oid my-git-tree--expanded-stash) oid))
@@ -886,6 +1086,13 @@
 
 (defconst my-git-tree--help-changes
   '(("b" "Browse branches")
+    ("RET Conflict" "3-way Ediff")
+    ("R" "Reopen resolved conflict")
+    ("n / p (Ediff)" "Next / previous difference")
+    ("ab / cb" "Copy A / C to B")
+    ("+ (Ediff)" "Copy both A then C to B")
+    ("wb" "Save merge result")
+    ("q (Ediff)" "Quit Ediff")
     ("o" "Open file")
     ("e" "Expand or compare")
     ("r" "Discard file changes")
@@ -1003,6 +1210,7 @@
   "w" #'my-git-tree-pop
   "d" #'my-git-tree-drop
   "r" #'my-git-tree-discard-file
+  "R" #'my-git-tree-reopen-conflict
   "s" #'my-git-tree-stage
   "u" #'my-git-tree-unstage
   "i" #'my-git-tree-edit
