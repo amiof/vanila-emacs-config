@@ -8,6 +8,9 @@
 (require 'cl-lib)
 (require 'json)
 (require 'subr-x)
+(declare-function nerd-icons-codicon "nerd-icons")
+(declare-function nerd-icons-icon-for-file "nerd-icons")
+(declare-function project-builds--manager "project-builds")
 
 (defvar-local ts-problems--cargo nil)
 (defvar-local ts-problems--config nil)
@@ -55,6 +58,9 @@
     (let ((message-log-max nil))
       (message "%s" path))))
 
+(defvar ts-problems-after-render-hook nil
+  "Functions run after rendering the current Problems panel.")
+
 (defun ts-problems--render ()
   "Display the selected diagnostics grouped by severity and file."
   (let ((inhibit-read-only t)
@@ -93,7 +99,8 @@
                                   'ts-path path 'ts-item item 'mouse-face 'highlight)))))))
     (goto-char (point-min))
     (when-let* ((pos (text-property-not-all (point-min) (point-max) 'ts-item nil)))
-      (goto-char pos))))
+      (goto-char pos))
+    (run-hooks 'ts-problems-after-render-hook)))
 
 (defun ts-problems--visit ()
   "Visit the source location at point."

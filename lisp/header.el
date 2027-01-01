@@ -1,4 +1,13 @@
-;;;header.el --- NANO Header Line ONLY  -*- lexical-binding: t -*-
+;;; header.el --- Nano header line -*- lexical-binding: t; -*-
+
+(declare-function svg-ui-badge "svg-ui-config")
+(declare-function svg-ui-separator "svg-ui-config")
+(declare-function svg-ui-available-p "svg-ui-config")
+
+(defvar nano-header-theme)
+(defvar nano-header-excluded-modes)
+(defvar lsp-mode)
+(defvar lsp-headerline-breadcrumb-enable)
 
 ;; --- Frame layout -----------------------------------------------------------
 (setq default-frame-alist
@@ -35,14 +44,14 @@
         ))
 
 ;; --- NANO faces (used exclusively by header) --------------------------------
-(defface nano-default '((t)) "")   (defface nano-default-i '((t)) "")
-(defface nano-highlight '((t)) "") (defface nano-highlight-i '((t)) "")
-(defface nano-subtle '((t)) "")    (defface nano-subtle-i '((t)) "")
-(defface nano-faded '((t)) "")     (defface nano-faded-i '((t)) "")
-(defface nano-salient '((t)) "")   (defface nano-salient-i '((t)) "")
-(defface nano-popout '((t)) "")    (defface nano-popout-i '((t)) "")
-(defface nano-strong '((t)) "")    (defface nano-strong-i '((t)) "")
-(defface nano-critical '((t)) "")  (defface nano-critical-i '((t)) "")
+(defface nano-default '((t)) "" :group 'faces)   (defface nano-default-i '((t)) "" :group 'faces)
+(defface nano-highlight '((t)) "" :group 'faces) (defface nano-highlight-i '((t)) "" :group 'faces)
+(defface nano-subtle '((t)) "" :group 'faces)    (defface nano-subtle-i '((t)) "" :group 'faces)
+(defface nano-faded '((t)) "" :group 'faces)     (defface nano-faded-i '((t)) "" :group 'faces)
+(defface nano-salient '((t)) "" :group 'faces)   (defface nano-salient-i '((t)) "" :group 'faces)
+(defface nano-popout '((t)) "" :group 'faces)    (defface nano-popout-i '((t)) "" :group 'faces)
+(defface nano-strong '((t)) "" :group 'faces)    (defface nano-strong-i '((t)) "" :group 'faces)
+(defface nano-critical '((t)) "" :group 'faces)  (defface nano-critical-i '((t)) "" :group 'faces)
 
 ;; --- Set colors on nano faces ONLY ------------------------------------------
 (defun nano-header-set-faces (fg bg strong subtle faded critical)
@@ -136,16 +145,24 @@
           (and (bound-and-true-p lsp-mode) nano-header--breadcrumb)))
 
     (append
+     (if (and (fboundp 'svg-ui-available-p) (svg-ui-available-p))
+         (list " " (svg-ui-badge (if (equal (car prefix) "**") "EDIT" (car prefix))
+                                 (cond (buffer-read-only 'info)
+                                       ((buffer-modified-p) 'warning)
+                                       (t 'muted))
+                                 (not (mode-line-window-selected-p)) 'header-line))
+       (list (propertize " " 'face (cdr prefix) 'display '(raise -0.25))
+             (propertize (car prefix) 'face (cdr prefix))
+             (propertize " " 'face (cdr prefix) 'display '(raise +0.25))))
      (list
-      (propertize " " 'face (cdr prefix) 'display '(raise -0.25))
-      (propertize (car prefix) 'face (cdr prefix))
-      (propertize " " 'face (cdr prefix) 'display '(raise +0.25))
       (propertize (format-mode-line " %b ") 'face 'nano-strong)
       (propertize mode 'face 'header-line))
 
      (when breadcrumb
        (list
-        (propertize "  |  " 'face 'nano-faded)
+        (if (bound-and-true-p svg-ui-mode)
+            (svg-ui-separator t)
+          (propertize "  |  " 'face 'nano-faded))
         (propertize breadcrumb 'face 'nano-faded)))
 
      (list
@@ -192,4 +209,4 @@
 
 ;; (provide 'nano-header)
 (provide 'header)
-;;; nano-header.el ends here
+;;; header.el ends here

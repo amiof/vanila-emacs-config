@@ -239,9 +239,6 @@
   :hook (prog-mode . rainbow-mode))
 
 
-(use-package nerd-icons
-  :ensure t)
-
 (use-package nerd-icons-completion
   :ensure t
   :after marginalia
