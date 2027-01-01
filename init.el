@@ -19,6 +19,7 @@
 (require 'core-config)
 (create-or-load-custom-file)
 (require 'completion-config)
+(require 'picker-config)
 (require 'lsp-config)
 (require 'evil-config)
 (require 'vundo-config)

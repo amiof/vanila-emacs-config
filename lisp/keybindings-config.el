@@ -180,7 +180,8 @@
 
   ;; Files
   (my-leader-def
-    "f f" 'find-file
+    "f f" #'my/picker-files
+    "f o" #'find-file
     "f n"  'project-find-file
     "f g" #'my/consult-ripgrep-dwim
     "f r" 'consult-recent-file
@@ -348,6 +349,7 @@
   ;; Terminal 
   (my-leader-def
     "t b" #'my/toggle-transparency-bg
+    "t f" #'my/toggle-floating-picker
     "t t" 'vterm
     "t d"  'hl-todo-occur
     )
