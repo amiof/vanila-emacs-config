@@ -39,6 +39,11 @@
 (require 'rounded-ui-config)
 (require 'compiles)
 (require 'dap-config)
+(require 'ui-enhancements)
+;; Apply spacing after Emacs installs the initial frame parameters.
+(if (daemonp)
+    (ui-enhancements-mode 1)
+  (add-hook 'window-setup-hook #'ui-enhancements-mode 95))
 ;; (require 'compile-config)
 
 
