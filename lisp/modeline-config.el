@@ -6,24 +6,53 @@
 (use-package moody
   :config
   (setopt x-underline-at-descent-line t)
-  (moody-replace-mode-line-buffer-identification)
-  (moody-replace-vc-mode)
   (moody-replace-eldoc-minibuffer-message-function)
 
   (custom-set-faces
-   '(mode-line ((t (:weight bold))))
-   '(mode-line-inactive ((t (:weight normal :foreground unspecified :inherit shadow)))))
+   '(mode-line ((t (:background "#262929" :foreground "#ebdbb2"
+                    :box (:line-width (1 . 9) :color "#262929")))))
+   '(mode-line-inactive ((t (:background "#262929" :foreground "#a89984"
+                             :box (:line-width (1 . 9) :color "#262929"))))))
 
-  (defun my/moody-evil-state-indicator ()
-    "Display a colored circle indicating the current Evil state."
-    (when (bound-and-true-p evil-mode)
-      (let ((indicator (pcase evil-state
-                         ('normal (propertize "⬤" 'face '(:foreground "#50fa7b")))
-                         ('insert (propertize "⬤" 'face '(:foreground "#ff5555")))
-                         ('visual (propertize "⬤" 'face '(:foreground "#8be9fd")))
-                         ('emacs (propertize "⬤" 'face '(:foreground "#bd93f9")))
-                         (_ (propertize "⬤" 'face '(:foreground "#6272a4"))))))
-        (concat indicator " "))))
+  (require 'svg)
+  (defvar-local my/modeline-badges nil)
+
+  (defun my/modeline-pill (label color &optional muted)
+    "Render LABEL as a padded badge, using COLOR as an accent when MUTED."
+    (if (not (and (display-graphic-p) (image-type-available-p 'svg)))
+        (concat " " label " ")
+      (let* ((active (mode-line-window-selected-p))
+             (key (list label color muted active))
+             (cached (assoc key my/modeline-badges)))
+        (or (cdr cached)
+            (let* ((width (+ 28 (* 10 (string-width label))))
+                   (svg (svg-create width 38))
+                   (ink (if active color "#a89984"))
+                   (soft (or muted (not active))))
+              (svg-rectangle svg 1 6 (- width 2) 26 :rx 9 :ry 9
+                             :fill (if soft "#393a36" ink))
+              (svg-text svg label :x (/ width 2) :y 24 :text-anchor "middle"
+                        :font-family "monospace" :font-size 15 :font-weight "bold"
+                        :fill (if soft ink "#1d2021"))
+              ;; Bound the cache as the cursor moves.
+              (when (>= (length my/modeline-badges) 16)
+                (setq my/modeline-badges nil))
+              (cdar (push (cons key (propertize " " 'display
+                                                (svg-image svg :ascent 'center :scale 1)))
+                          my/modeline-badges)))))))
+
+  (defun my/modeline-state ()
+    "Show Evil state in a color-coded badge."
+    (let ((state (bound-and-true-p evil-state)))
+      (my/modeline-pill
+       (concat "◆ " (upcase (symbol-name (or state 'emacs))))
+       (pcase state
+         ('normal "#8ec07c") ('insert "#fabd2f") ('visual "#d3869b")
+         ('replace "#fb4934") (_ "#83a598")))))
+
+  (defun my/modeline-wide-p ()
+    "Return non-nil when the window has room for project details."
+    (> (window-body-width (selected-window)) 100))
 
   (defun my/moody-project-name ()
     "Display project name in a ribbon without forcing a mode-line redisplay loop."
@@ -52,43 +81,29 @@ Shows read-only or modified icons, otherwise shows file type icon."
                       (nerd-icons-icon-for-mode major-mode))))))
       (concat icon " ")))
 
-  (defun my/moody-modes ()
-    "Display major mode with icon in a ribbon."
-    (let ((icon (when (display-graphic-p)
-                  (nerd-icons-icon-for-mode major-mode))))
-      (format " %s %s " (or icon "") (format-mode-line mode-name))))
-
-  (defun my/moody-vc-branch ()
-    "Display VC branch name with icon in a ribbon."
-    (if (and vc-mode (buffer-file-name))
-        (let* ((backend (vc-backend (buffer-file-name)))
-               (branch (when backend
-                        (substring-no-properties vc-mode
-                                                (+ (if (eq backend 'Hg) 2 3) 2))))
-               (icon (when (display-graphic-p)
-                       (nerd-icons-devicon "nf-dev-git_branch" :face 'nerd-icons-purple))))
-          (if branch
-              (concat " " icon " " branch " ")
-            ""))
-      ""))
+  (defun my/modeline-project ()
+    "Show the project and branch when available."
+    (when (my/modeline-wide-p)
+      (concat
+       (when-let* ((project (my/moody-project-name)))
+         (propertize (concat "  " project) 'face '(:foreground "#fabd2f")))
+       (when (and buffer-file-name (stringp vc-mode))
+         (propertize (concat "   " (string-remove-prefix " Git:"
+                                      (string-remove-prefix " Git-" vc-mode)) " ")
+                     'face '(:foreground "#d3869b"))))))
 
   (setq-default mode-line-format
-                '("%e"
-                  mode-line-front-space
-                  (:eval (my/moody-evil-state-indicator))
-                  (:eval (my/moody-project-name))
-                  " "
-                  (:eval (moody-tab (my/moody-vc-branch)))
-                  " "
-                  (:eval (concat (my/moody-buffer-icon) (format-mode-line mode-line-buffer-identification)))
-                  "  "
-                  (:eval (moody-tab (my/moody-modes)))
-                  " "
-                  mode-line-misc-info
+                '("%e" " "
+                  (:eval (my/modeline-state))
+                  (:eval (my/modeline-project))
+                  "  " (:eval (my/moody-buffer-icon))
+                  (:propertize "%b" face mode-line-buffer-id)
                   mode-line-format-right-align
-                  (:eval (moody-tab "%P %l:%c" nil 'up))
-                  mode-line-end-spaces)))
-
+                  (:eval (when (my/modeline-wide-p)
+                           (list "" 'mode-line-misc-info "  " (my/modeline-pill (format-mode-line mode-name) "#d3869b" t) " ")))
+                  (:eval (my/modeline-pill (format-mode-line "%P") "#fabd2f" t)) " "
+                  (:eval (my/modeline-pill (format-mode-line (if (my/modeline-wide-p) "Ln %l  Col %c" "%l:%c")) "#83a598"))
+                  " ")))
 
 (use-package minions
   :config
