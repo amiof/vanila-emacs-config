@@ -3,7 +3,7 @@
 ;; --- Frame layout -----------------------------------------------------------
 (setq default-frame-alist
       '((height . 40) (width  . 160) (left-fringe . 8) (right-fringe . 8)
-        (internal-border-width . 20) (vertical-scroll-bars . nil)
+        (internal-border-width . 6) (vertical-scroll-bars . nil)
         (bottom-divider-width . 0) (right-divider-width . 0)
         (undecorated-round . t)))
 

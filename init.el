@@ -35,6 +35,7 @@
 (require 'keybindings-config)
 (require 'neoscroll)
 (require 'header)
+(require 'rounded-ui-config)
 (require 'compiles)
 (require 'dap-config)
 ;; (require 'compile-config)
