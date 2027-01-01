@@ -1,5 +1,6 @@
 ;;; header.el --- Nano header line -*- lexical-binding: t; -*-
 
+(declare-function svg-ui-icon-label "svg-ui-config")
 (declare-function svg-ui-badge "svg-ui-config")
 (declare-function svg-ui-separator "svg-ui-config")
 (declare-function svg-ui-available-p "svg-ui-config")
@@ -163,7 +164,10 @@
         (if (bound-and-true-p svg-ui-mode)
             (svg-ui-separator t)
           (propertize "  |  " 'face 'nano-faded))
-        (propertize breadcrumb 'face 'nano-faded)))
+        (if (and (bound-and-true-p svg-ui-mode) (> (window-body-width) 85))
+            (svg-ui-icon-label 'language (propertize breadcrumb 'face 'nano-faded)
+                               'muted (not (mode-line-window-selected-p)))
+          (propertize breadcrumb 'face 'nano-faded))))
 
      (list
       (propertize " " 'display `(space :align-to (- right ,(length coords))))

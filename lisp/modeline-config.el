@@ -103,11 +103,11 @@
   "Render editing state for a COMPACT or INACTIVE window."
   (let* ((state (or (bound-and-true-p evil-state) 'emacs))
          (label (upcase (symbol-name state))))
-    (svg-ui-badge (if compact (substring label 0 1) label)
-                  (pcase state
-                    ((or 'normal 'insert 'visual) state)
-                    ('replace 'danger) (_ 'info))
-                  inactive)))
+    (let* ((role (pcase state
+                   ((or 'normal 'insert 'visual) state)
+                   ('replace 'danger) (_ 'info)))
+           (badge (svg-ui-badge (if compact (substring label 0 1) label) role inactive)))
+      (svg-ui-icon-label state badge role inactive))))
 
 (defun my/modeline--git (inactive)
   "Format VC's existing Git status for an optionally INACTIVE window."
@@ -116,30 +116,37 @@
     (let ((branch (match-string-no-properties 2 vc-mode))
           (dirty (not (equal (match-string 1 vc-mode) "-"))))
       (my/modeline--action
-       (svg-ui-icon-label (if (display-graphic-p) "⑂" "git")
-                          (concat (my/modeline--short branch 16) (if dirty " *" ""))
-                          (if dirty 'warning 'plain) inactive)
+       (svg-ui-icon-label
+        'branch (concat (svg-ui-badge (my/modeline--short branch 16)
+                                      (if dirty 'warning 'plain) inactive)
+                        (when dirty (concat " " (svg-ui-icon 'dirty inactive 'warning "*"))))
+        'visual inactive "git")
        (concat (substring-no-properties vc-mode) " · Open status") 'vc-dir))))
 
 (defun my/modeline--diagnostic (kind label role inactive)
   "Return the counter for KIND with LABEL and ROLE, optionally INACTIVE."
   (let ((count (alist-get kind my/modeline--counts 0)))
-    (when (or (> count 0) (> (window-body-width) 140))
+    (when (or (> count 0) (and (not (eq kind 'info)) (> (window-body-width) 140)))
       (my/modeline--action
-       (svg-ui-badge (format "%s %d" label count) (if (zerop count) 'muted role) inactive)
+       (if (and (> (window-body-width) 65) (> count 0))
+           (svg-ui-icon-label kind (svg-ui-badge (number-to-string count) role inactive)
+                              role inactive label)
+         (svg-ui-badge (format "%s %d" label count) (if (zerop count) 'muted role) inactive))
        (format "%d %ss · Show diagnostics" count kind)
        (if (derived-mode-p 'ts-problems-mode)
            (lookup-key (current-local-map) (if (eq kind 'error) "e" "w"))
          'flycheck-list-errors)))))
 
-(defun my/modeline--coding ()
-  "Return encoding and line ending without inspecting file contents."
+(defun my/modeline--coding (inactive)
+  "Return encoding and line ending, dimmed when INACTIVE."
   (let ((coding buffer-file-coding-system))
     (when coding
       (my/modeline--action
-       (concat (upcase (symbol-name (coding-system-base coding))) " "
+       (concat (svg-ui-icon-label 'encoding (upcase (symbol-name (coding-system-base coding)))
+                                  'muted inactive) " "
+               (svg-ui-icon-label 'eol
                (pcase (coding-system-eol-type coding)
-                 (0 "LF") (1 "CRLF") (2 "CR") (_ "Auto")))
+                 (0 "LF") (1 "CRLF") (2 "CR") (_ "Auto")) 'muted inactive))
        "Change file encoding" 'set-buffer-file-coding-system))))
 
 (defun my/modeline--render ()
@@ -149,10 +156,13 @@ Widths use columns because svg-lib sizes its badges in font cells."
          (width (window-body-width))
          (inactive (not (mode-line-window-selected-p)))
          (gap (svg-ui-separator))
-         (budget (- width 6))
+         (file-icon (and svg-ui-show-file-icon my/modeline--icon (> width 40)
+                         (svg-ui-icon my/modeline--icon inactive 'info)))
+         (budget (- width 6 (if (string-empty-p (or file-icon "")) 0 (+ 2 (length gap)))))
          (left nil) (right nil)
-         (markers (concat (if (buffer-modified-p) (if (display-graphic-p) "● " "* ") "")
-                          (if buffer-read-only "RO " "")))
+         (markers (concat (if (buffer-modified-p) (concat (svg-ui-icon 'modified inactive 'warning "*") " ") "")
+                          (if buffer-read-only
+                              (svg-ui-icon-label 'locked "RO " 'warning inactive) "")))
          (name (buffer-name))
          (reserve (+ (string-width markers) (min (string-width name) (max 4 (/ width 5)))))
          (percent (if (= (point-min) (point-max)) 0
@@ -167,45 +177,56 @@ Widths use columns because svg-lib sizes its badges in font cells."
       ;; Right-hand components are added from the outer edge inward.
       (when (> width 18)
         (add 'right (my/modeline--action
-                     (format-mode-line (if (< width 80) "%l:%c" "Ln %l  Col %c"))
+                     (if (< width 80) (format-mode-line "%l:%c")
+                       (svg-ui-icon-label 'cursor (format-mode-line "Ln %l  Col %c")
+                                          'info inactive))
                      "Go to line" 'goto-line)))
       (when (> width 23) (add 'left (my/modeline--state (< width 48) inactive)))
       (when my/modeline--build
-        (add 'left (svg-ui-badge (car my/modeline--build) (cdr my/modeline--build) inactive)))
+        (add 'left (svg-ui-icon-label
+                    (pcase (cdr my/modeline--build) ('normal 'passed) ('danger 'error) (_ 'build))
+                    (svg-ui-badge (car my/modeline--build) (cdr my/modeline--build) inactive)
+                    (cdr my/modeline--build) inactive)))
       (when my/modeline--counts
+        (add 'right (my/modeline--diagnostic 'error "E" 'danger inactive))
         (add 'right (my/modeline--diagnostic 'warning "W" 'warning inactive))
-        (add 'right (my/modeline--diagnostic 'error "E" 'danger inactive)))
+        (when (> width 100) (add 'right (my/modeline--diagnostic 'info "I" 'info inactive))))
+      (when (> width 84) (add 'left (my/modeline--git inactive)))
       (when (> width 58)
-        (add 'right (my/modeline--action (format "%d%%" percent)
+        (add 'right (my/modeline--action (svg-ui-icon-label 'position (format "%d%%" percent)
+                                                            'muted inactive)
                                          "Go to character" 'goto-char)))
       (when (and svg-ui-show-progress (> width 148) (svg-ui-available-p))
         (add 'right (svg-ui-progress percent inactive)))
       (when (> width 70)
         (add 'right (my/modeline--action
-                     (my/modeline--short (format-mode-line mode-name) 16)
+                     (svg-ui-icon-label 'language (my/modeline--short (format-mode-line mode-name) 16)
+                                        'muted inactive)
                      "Describe current mode" 'describe-mode)))
       (when (and (> width 55) (bound-and-true-p lsp-mode))
         (let ((ready (bound-and-true-p lsp-managed-mode)))
           (add 'right (my/modeline--action
-                       (svg-ui-badge (if ready "LSP" "LSP …")
-                                     (if ready 'normal 'muted) inactive)
+                       (svg-ui-icon-label (if ready 'server 'offline)
+                        (svg-ui-badge (if ready "LSP" "LSP …")
+                                     (if ready 'normal 'muted) inactive) (if ready 'normal 'muted) inactive)
                        "Show language server sessions" 'lsp-describe-session))))
       (when (and (> width 76) (bound-and-true-p persp-mode)
                  (fboundp 'persp-current-name))
         (when-let* ((workspace (persp-current-name)))
           (add 'left (my/modeline--action
-                      (svg-ui-badge (my/modeline--short
+                      (svg-ui-icon-label 'workspace
+                       (svg-ui-badge (my/modeline--short
                                      (file-name-nondirectory (directory-file-name workspace)) 13)
-                                    'info inactive)
+                                    'info inactive) 'info inactive)
                       (concat workspace " · Switch workspace") 'persp-switch))))
-      (when (and (> width 98) my/modeline--project)
-        (add 'left (my/modeline--action (my/modeline--short my/modeline--project 15)
+      (when (and (> width 98) (or my/modeline--project (derived-mode-p 'dired-mode)))
+        (add 'left (my/modeline--action
+                    (svg-ui-icon-label 'project
+                                       (my/modeline--short (or my/modeline--project (buffer-name)) 15)
+                                       'warning inactive)
                                         "Find project file" 'project-find-file)))
-      (when (> width 84) (add 'left (my/modeline--git inactive)))
-      (when (> width 126) (add 'right (my/modeline--coding)))
-      (when (and svg-ui-show-file-icon my/modeline--icon (> width 90) (display-graphic-p)
-                 (string-empty-p markers))
-        (add 'left my/modeline--icon)))
+      (when (> width 126) (add 'right (my/modeline--coding inactive)))
+      (when (and file-icon (not (string-empty-p file-icon))) (push file-icon left)))
     (let* ((file (my/modeline--action
                   (concat (propertize markers 'face 'warning)
                           (propertize (my/modeline--short name (max 1 (- budget (length markers))))

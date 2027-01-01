@@ -89,6 +89,8 @@
     (when (< (svg-ui--contrast ink fill) 4.5)
       (setq ink (svg-ui--mix ink text 0.65))
       (when (< (svg-ui--contrast ink fill) 4.5) (setq ink text)))
+    (when (< (svg-ui--contrast ink fill) 4.5)
+      (setq ink (if (> (svg-ui--luminance fill) 0.179) "black" "white")))
     (cons ink fill)))
 
 (defun svg-ui--render (label role surface inactive kind)
@@ -144,9 +146,61 @@
         (propertize (concat label (make-string svg-ui-padding ?\s)) 'display image)
       (propertize label 'face (if inactive 'shadow (alist-get role svg-ui-colors))))))
 
-(defun svg-ui-icon-label (icon label role &optional inactive)
-  "Combine a local text ICON with LABEL in a ROLE badge, optionally INACTIVE."
-  (svg-ui-badge (concat icon " " label) role inactive))
+(defvar nerd-icons-font-family)
+(declare-function nerd-icons-codicon "nerd-icons")
+(declare-function nerd-icons-octicon "nerd-icons")
+
+(defconst svg-ui--icons
+  '((normal . "terminal") (insert . "edit") (visual . "eye") (replace . "replace")
+    (workspace . "layers") (project . "folder") (dirty . "diff_modified")
+    (modified . "save") (locked . "lock") (server . "server") (offline . "plug")
+    (error . "error") (warning . "warning") (info . "info") (build . "tools")
+    (passed . "check") (encoding . "symbol_string") (eol . "newline")
+    (cursor . "location") (position . "graph") (language . "code"))
+  "Codicons used alongside native text and SVG badges.")
+
+(defvar svg-ui--fonts (make-hash-table :weakness 'key)
+  "Validated icon font and glyphs for each top-level frame.")
+
+(defun svg-ui--prepare-icons (frame)
+  "Resolve the Nerd Font and validate glyphs once for FRAME."
+  (when (and (display-graphic-p frame) (not (frame-parent frame))
+             (featurep 'nerd-icons))
+    (with-selected-frame frame
+      (when-let* ((font (find-font (font-spec :family nerd-icons-font-family))))
+        (let ((table (make-hash-table :test 'equal)))
+          (puthash frame (cons font table) svg-ui--fonts)
+          (dolist (entry (cons '(branch . "git_branch") svg-ui--icons))
+            (let ((glyph (if (eq (car entry) 'branch)
+                             (nerd-icons-octicon "nf-oct-git_branch")
+                           (nerd-icons-codicon (concat "nf-cod-" (cdr entry))))))
+              (when (and (stringp glyph) (font-has-char-p font (aref glyph 0)))
+                (puthash (car entry) (substring-no-properties glyph) table)))))))))
+
+(defun svg-ui-icon (key inactive &optional role fallback)
+  "Return icon KEY or FALLBACK, using ROLE and INACTIVE emphasis.
+A file glyph from nerd-icons may also be supplied as KEY."
+  (let* ((data (and svg-ui-mode (gethash (selected-frame) svg-ui--fonts)))
+         (table (cdr data))
+         (glyph (and table
+                     (or (gethash key table)
+                         (and (stringp key) (> (length key) 0)
+                              (puthash key (if (font-has-char-p (car data) (aref key 0))
+                                               (substring-no-properties key 0 1) 'missing)
+                                       table))))))
+    (if (stringp glyph)
+        (propertize glyph 'face
+                    (list :family nerd-icons-font-family :height 1.0
+                          :foreground (face-foreground
+                                       (if inactive 'shadow
+                                         (or (alist-get role svg-ui-colors) 'mode-line-active))
+                                       nil t)))
+      (or fallback ""))))
+
+(defun svg-ui-icon-label (key label role inactive &optional fallback)
+  "Prefix LABEL with a native KEY icon, using ROLE, INACTIVE and FALLBACK."
+  (let ((icon (svg-ui-icon key inactive role fallback)))
+    (if (string-empty-p icon) label (concat icon " " label))))
 
 (defun svg-ui-progress (percent &optional inactive)
   "Return a six-column bar for PERCENT, quantized to 21 steps, or text."
@@ -238,12 +292,15 @@
   "Refresh component styles and refontify annotations after a theme change."
   (interactive)
   (svg-ui-clear-cache)
+  (clrhash svg-ui--fonts)
+  (when svg-ui-mode (mapc #'svg-ui--prepare-icons (frame-list)))
   (svg-ui--sync-tags)
   (run-hooks 'svg-ui-update-hook)
   (force-mode-line-update t))
 
 (defun svg-ui--new-frame (frame)
   "Prepare annotations on a new graphical top-level FRAME."
+  (svg-ui--prepare-icons frame)
   (when (and svg-ui-tags-enabled (display-graphic-p frame) (not (frame-parent frame)))
     (with-selected-frame frame
       (dolist (buf (buffer-list))
@@ -284,6 +341,9 @@
   :after svg-lib
   :demand t
   :config (when svg-ui-mode (svg-ui-refresh)))
+
+(with-eval-after-load 'nerd-icons
+  (when svg-ui-mode (mapc #'svg-ui--prepare-icons (frame-list))))
 
 (provide 'svg-ui-config)
 ;;; svg-ui-config.el ends here
